@@ -1,0 +1,107 @@
+import pytest
+
+from cards import CardError, check_card
+from fixtures import card, index_with, missing_card
+from index import HEADER_ROW, check_index, index_row
+
+
+def codes(text):
+    return [f.code for f in check_index(text)]
+
+
+# --- the brief's exact cases -------------------------------------------------
+
+def test_row_for_the_fixture_card():
+    assert index_row(card()) == ("| th-91be07 | 2026-06-30 | Share Purchase Agreement relating to Target B.V. | contract | final "
+                                 "| Test Holding B.V.; Buyer Ltd | 2026-06-30_share-purchase-agreement_th-91be07.pdf |")
+
+def test_pipe_and_line_break_in_a_title_stay_one_row():      # Review Focus 4
+    row = index_row(card(title="Loan A | B\nsecond line"))
+    assert row.count("|") == 8 and "Loan A / B second line" in row
+
+def test_same_card_always_gives_the_same_row():
+    assert index_row(card()) == index_row(card())
+
+def test_missing_card_names_where_the_original_is():
+    assert "| missing: paper: safe at home |" in index_row(missing_card())
+
+def test_a_card_with_problems_gives_no_row():
+    with pytest.raises(CardError) as e:
+        index_row(card(status="finished"))
+    assert "bad_value:status" in str(e.value)
+    assert e.value.code == "card_has_problems"
+
+def test_index_caps():
+    assert [f.code for f in check_index(index_with(rows=151))] == ["too_many_rows"]
+    assert "too_big" in [f.code for f in check_index(index_with(rows=140, pad_to_bytes=20_001))]
+
+def test_index_built_from_rows_is_clean():
+    assert check_index(index_with(rows=3)) == []
+
+
+# --- the rest ----------------------------------------------------------------
+
+def test_fixtures_are_valid():
+    assert check_card(missing_card()) == []
+    assert len(index_with(rows=151).encode()) < 20_000
+    assert len(index_with(rows=5, pad_to_bytes=5_000).encode()) >= 5_000
+
+def test_title_en_is_added_in_parentheses():
+    row = index_row(card(title="Aandelenkoopovereenkomst", language="nl",
+                         title_en="Share Purchase Agreement"))
+    assert "| Aandelenkoopovereenkomst (Share Purchase Agreement) |" in row
+
+def test_whitespace_runs_become_one_space():
+    assert "| Loan A B C |" in index_row(card(title="Loan  A\t\tB \n C"))
+
+def test_unreadable_card_has_no_row():
+    with pytest.raises(CardError) as e:
+        index_row("no header here")
+    assert e.value.code == "card_has_problems" and "no_header" in str(e.value)
+
+def test_no_title():
+    text = index_with(rows=2).replace("# 50-Contracts", "50-Contracts", 1)
+    assert codes(text) == ["no_title"]
+
+def test_no_generated_line():
+    lines = [l for l in index_with(rows=2).split("\n") if not l.startswith("Generated")]
+    assert codes("\n".join(lines)) == ["no_generated_line"]
+
+def test_no_header_row():
+    text = index_with(rows=2).replace(HEADER_ROW, "| ID | Date |")
+    got = codes(text)
+    assert "no_header_row" in got
+
+def test_broken_row_names_its_line_number():
+    lines = index_with(rows=3).split("\n")
+    lines[7] = "| th-000002 | only | three |"
+    assert codes("\n".join(lines)) == ["broken_row:8"]
+
+def test_separator_row_is_not_broken_or_a_record():
+    assert codes(index_with(rows=0)) == []
+
+def test_duplicate_id_reported_once():
+    lines = index_with(rows=3).split("\n")
+    lines[8] = lines[8].replace("th-000003", "th-000001")
+    assert codes("\n".join(lines)) == ["duplicate_id:th-000001"]
+
+def test_count_mismatch():
+    text = index_with(rows=3).replace("3 records", "4 records")
+    assert codes(text) == ["count_mismatch"]
+
+def test_see_also_rows_count_for_caps_not_for_ids_or_n():
+    base = index_with(rows=150).rstrip("\n")
+    see = "\n".join(f"→ see also th-{n:06x}" for n in range(3))
+    assert codes(base + "\n" + see + "\n") == ["too_many_rows"]
+    assert codes(index_with(rows=3).rstrip("\n") + "\n→ see also elsewhere\n") == []
+
+def test_findings_are_problems_in_listed_order():
+    text = "no title\n| a | b |\n"
+    found = check_index(text)
+    assert [f.code for f in found] == ["no_title", "no_generated_line", "no_header_row", "broken_row:2"]
+    assert {f.level for f in found} == {"problem"}
+
+def test_index_with_google_docs_escapes_is_read_through_unescape():
+    text = index_with(rows=3)
+    text = text.replace("# 50", "\\# 50", 1).replace("_records/", "\\_records/", 1)
+    assert codes(text) == []

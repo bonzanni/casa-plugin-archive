@@ -77,3 +77,43 @@ def card(**changes) -> str:
         + "## History\n\n"
         + "- 2026-12-14 | keeper | file | filed from _inbox\n"
     )
+
+
+def missing_card() -> str:
+    """A valid record for a document that is not held as a file."""
+    return card(id="th-x261215a", status="missing", files="[]",
+                original_held_by="paper: safe at home")
+
+
+_INDEX_DATE = "2026-12-15"
+
+
+def index_with(rows: int, pad_to_bytes: int | None = None) -> str:
+    """A complete, valid INDEX.md text with ``rows`` records (distinct ids).
+
+    ``pad_to_bytes`` lengthens the first title until the text is at least
+    that many bytes.
+    """
+    def row(n: int, extra: str = "") -> str:
+        return (f"| th-{n:06x} | 2026-06-30 | Agreement {n}{extra} | contract | final "
+                f"| Test Holding B.V. | agreement-{n}.pdf |")
+
+    def build(extra: str) -> str:
+        records = [row(n, extra if n == 1 else "") for n in range(1, rows + 1)]
+        return "\n".join([
+            "# 50-Contracts · Contracten",
+            "",
+            f"Generated from _records/ · as of {_INDEX_DATE} · {rows} records · baseline v1",
+            "",
+            "| ID | Date | Title | Type | Status | Parties | File |",
+            "|---|---|---|---|---|---|---|",
+            *records,
+            "",
+        ])
+
+    text = build("")
+    if pad_to_bytes is not None and rows:
+        short = pad_to_bytes - len(text.encode("utf-8"))
+        if short > 0:
+            text = build(" " + "x" * (short - 1))
+    return text
