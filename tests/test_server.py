@@ -1,0 +1,295 @@
+import asyncio
+import datetime
+import hashlib
+import inspect
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import archive_server
+import casa_handoff
+import index
+import pdf_text
+from archive_server import check, index_row, page_image, pdf_to_text, read_reference, set_page_text
+from fixtures import card, index_with, scan_pdf, text_pdf
+from mcp.server.mcpserver.exceptions import ToolError
+from textcopy import parse
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = (read_reference, pdf_to_text, page_image, set_page_text, check, index_row)
+
+
+def put(handoff, name, data):
+    return casa_handoff.publish("google-drive", name, data=data)["path"]
+
+
+def one_sentence(message: str) -> str:
+    assert message and "\n" not in message and "Traceback" not in message
+    assert "Error" not in message and message[0].isupper() and message.endswith(".")
+    return message
+
+
+# --- the brief's cases --------------------------------------------------------
+
+def test_pdf_to_text_then_fix_a_page_then_name_it(handoff):
+    pdf = put(handoff, "scan.pdf", scan_pdf(pages=2))
+    r = json.loads(pdf_to_text(pdf, "th-000000", "_inbox/scan.pdf"))
+    assert r["pages"] == 2 and r["look_at"] == [1, 2] and r["text_status"] == "partial"
+    assert os.path.basename(r["text_path"]) == "scan.text.md" and "/archive/" in r["text_path"]
+    r2 = json.loads(set_page_text(r["text_path"], page=1, text="Aanslag 2025", state="scan"))
+    assert r2["unreadable"] == [2] and r2["text_path"] != r["text_path"]
+    r3 = json.loads(set_page_text(r2["text_path"], record_id="th-7c21e4", source_path="30-Tax/2025/2025-03-12_aanslag_th-7c21e4.pdf"))
+    name, data = casa_handoff.capture(r3["text_path"])
+    assert name == "2025-03-12_aanslag_th-7c21e4.text.md" and parse(data.decode()).header["id"] == "th-7c21e4"
+
+
+def test_page_image_needs_only_the_pdf(handoff):
+    out = page_image(put(handoff, "scan.pdf", scan_pdf(pages=1)), 1)
+    assert len(out) == 1 and out[0].data.startswith(b"\x89PNG")
+
+
+def test_page_image_with_the_text_copy(handoff):
+    pdf = put(handoff, "scan.pdf", scan_pdf(pages=1))
+    out = page_image(pdf, 1, json.loads(pdf_to_text(pdf, "th-1", "x.pdf"))["text_path"])
+    assert len(out) == 2 and "[p.1 | unreadable]" in out[1]
+
+
+def test_a_path_outside_the_handoff_folder_is_refused(handoff, tmp_path):
+    stray = tmp_path / "stray.pdf"; stray.write_bytes(text_pdf(["a"]))
+    with pytest.raises(ToolError): pdf_to_text(str(stray), "th-1", "x.pdf")
+
+
+def test_a_bad_pdf_gives_one_sentence(handoff):                 # Review Focus 3
+    with pytest.raises(ToolError) as e: pdf_to_text(put(handoff, "x.pdf", b"hello"), "th-1", "x.pdf")
+    assert "not a PDF" in str(e.value) and "Traceback" not in str(e.value)
+
+
+def test_set_page_text_wants_one_of_two_shapes(handoff):
+    path = json.loads(pdf_to_text(put(handoff, "scan.pdf", scan_pdf(pages=1)), "th-1", "x.pdf"))["text_path"]
+    with pytest.raises(ToolError) as e: set_page_text(path, page=1)
+    assert "record_id" in str(e.value) and "state" in str(e.value)
+
+
+def test_check_tells_cards_from_indexes():
+    assert json.loads(check(card(), "2026-06-30_share-purchase-agreement_th-91be07.md")) == {"kind": "card", "problems": [], "warnings": []}
+    assert json.loads(check(index_with(rows=2)))["kind"] == "index"
+    with pytest.raises(ToolError): check("123")
+
+
+def test_index_row_tool_matches_the_library():
+    assert archive_server.index_row(card()) == index.index_row(card())
+
+
+# --- descriptions ---------------------------------------------------------------
+
+def test_every_description_names_each_parameter():
+    served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
+    for fn in TOOLS:
+        description = served[fn.__name__]
+        for param in inspect.signature(fn).parameters:
+            assert param in description, f"{fn.__name__} does not mention {param}"
+
+
+# --- pdf_to_text -----------------------------------------------------------------
+
+def test_pdf_to_text_reports_the_original_and_dates_the_copy(handoff):
+    data = text_pdf(["Huurovereenkomst", "Bijlage"])
+    r = json.loads(pdf_to_text(put(handoff, "huur.pdf", data), "th-a1b2c3", "_inbox/huur.pdf"))
+    assert r["bytes"] == len(data) and r["sha256"] == hashlib.sha256(data).hexdigest()
+    assert r["pages"] == 2 and r["look_at"] == [] and r["text_status"] == "text-layer"
+    _, text = casa_handoff.capture(r["text_path"])
+    header = parse(text.decode()).header
+    version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["version"]
+    assert header["made"] == datetime.date.today().isoformat()
+    assert header["converter"].startswith(f"casa-archive {version} ")
+    assert header["source"] == "_inbox/huur.pdf" and header["id"] == "th-a1b2c3"
+
+
+def test_a_pdf_that_fails_while_being_read_gives_one_sentence(handoff, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("code=2: object out of range\n  at page 3")
+    monkeypatch.setattr(pdf_text, "convert", broken)
+    with pytest.raises(ToolError) as e:
+        pdf_to_text(put(handoff, "x.pdf", text_pdf(["a"])), "th-1", "x.pdf")
+    assert str(e.value) == "This PDF could not be read: it looks damaged."
+
+
+def test_a_page_image_that_fails_while_drawn_gives_one_sentence(handoff, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("code=2: cannot draw")
+    monkeypatch.setattr(pdf_text, "render_page", broken)
+    with pytest.raises(ToolError) as e:
+        page_image(put(handoff, "x.pdf", text_pdf(["a"])), 1)
+    assert str(e.value) == "This PDF could not be read: it looks damaged."
+
+
+def test_a_missing_handoff_file_gives_one_sentence(handoff):
+    with pytest.raises(ToolError) as e:
+        pdf_to_text(str(handoff / "google-drive" / "nothing.pdf"), "th-1", "x.pdf")
+    one_sentence(str(e.value))
+    with pytest.raises(ToolError) as e:
+        pdf_to_text("scan.pdf", "th-1", "x.pdf")
+    one_sentence(str(e.value))
+
+
+# --- page_image --------------------------------------------------------------------
+
+def test_page_image_text_is_the_page_as_it_stands(handoff):
+    pdf = put(handoff, "doc.pdf", text_pdf(["Eerste pagina", "Tweede pagina"]))
+    path = json.loads(pdf_to_text(pdf, "th-1", "doc.pdf"))["text_path"]
+    out = page_image(pdf, 2, path)
+    assert out[1] == "[p.2]\n\nTweede pagina"
+
+
+def test_page_image_of_a_page_the_text_copy_lacks_is_refused(handoff):
+    two = put(handoff, "two.pdf", text_pdf(["a", "b"]))
+    one = json.loads(pdf_to_text(put(handoff, "one.pdf", text_pdf(["a"])), "th-1", "one.pdf"))["text_path"]
+    with pytest.raises(ToolError) as e:
+        page_image(two, 2, one)
+    assert "1 page" in one_sentence(str(e.value))
+
+
+def test_page_image_of_a_page_the_pdf_lacks_is_refused(handoff):
+    with pytest.raises(ToolError) as e:
+        page_image(put(handoff, "one.pdf", text_pdf(["a"])), 4)
+    assert "no page 4" in one_sentence(str(e.value))
+
+
+def test_page_image_is_served_as_image_then_text(handoff):
+    pdf = put(handoff, "scan.pdf", scan_pdf(pages=1))
+    path = json.loads(pdf_to_text(pdf, "th-1", "x.pdf"))["text_path"]
+    content = asyncio.run(archive_server.mcp.call_tool(
+        "page_image", {"pdf_path": pdf, "page": 1, "text_path": path})).content
+    assert [c.type for c in content] == ["image", "text"]
+    assert content[0].mime_type == "image/png"
+
+
+# --- set_page_text -----------------------------------------------------------------
+
+@pytest.fixture
+def copy_path(handoff):
+    pdf = put(handoff, "scan.pdf", scan_pdf(pages=2))
+    return json.loads(pdf_to_text(pdf, "th-1", "_inbox/scan.pdf"))["text_path"]
+
+
+def test_a_page_edit_keeps_the_file_name(copy_path):
+    r = json.loads(set_page_text(copy_path, page=2, text="", state="unreadable"))
+    assert os.path.basename(r["text_path"]) == "scan.text.md"
+    assert r["text_status"] == "partial" and r["unreadable"] == [1, 2]
+
+
+def test_set_page_text_names_the_three_states(copy_path):
+    with pytest.raises(ToolError) as e:
+        set_page_text(copy_path, page=1, text="x", state="ocr")
+    message = one_sentence(str(e.value))
+    assert all(s in message for s in ("text", "scan", "unreadable"))
+
+
+def test_set_page_text_gives_the_page_count(copy_path):
+    with pytest.raises(ToolError) as e:
+        set_page_text(copy_path, page=3, text="x", state="scan")
+    assert "2 pages" in one_sentence(str(e.value))
+
+
+@pytest.mark.parametrize("args", [
+    {},
+    {"record_id": "th-1"},
+    {"page": 1, "text": "x", "state": "scan", "record_id": "th-1", "source_path": "a.pdf"},
+    {"page": 1, "text": "x"},
+])
+def test_set_page_text_refuses_any_other_shape(copy_path, args):
+    with pytest.raises(ToolError) as e:
+        set_page_text(copy_path, **args)
+    message = one_sentence(str(e.value))
+    assert "record_id" in message and "source_path" in message and "page" in message
+
+
+def test_a_file_that_is_not_a_text_copy_is_refused(handoff):
+    for data in (b"just some notes\n", b"\xff\xfe\x00binary"):
+        path = put(handoff, "notes.md", data)
+        with pytest.raises(ToolError) as e:
+            set_page_text(path, page=1, text="x", state="scan")
+        assert "text copy" in one_sentence(str(e.value))
+
+
+# --- check / index_row -----------------------------------------------------------
+
+def test_check_lists_findings_as_code_and_message():
+    r = json.loads(check(card(status="drafty"), "2026-06-30_share-purchase-agreement_th-91be07.md"))
+    assert r["kind"] == "card" and r["problems"]
+    assert all(set(p) == {"code", "message"} for p in r["problems"] + r["warnings"])
+
+
+def test_check_refusal_is_one_sentence():
+    with pytest.raises(ToolError) as e:
+        check("just a note")
+    one_sentence(str(e.value))
+
+
+def test_index_row_of_a_broken_card_is_one_sentence():
+    with pytest.raises(ToolError) as e:
+        index_row("not a card")
+    one_sentence(str(e.value))
+
+
+# --- over stdio ---------------------------------------------------------------------
+
+def _damaged_pdf() -> bytes:
+    """A PDF that opens but whose page content is broken (MuPDF complains)."""
+    good = text_pdf(["Damaged"])
+    mid = len(good) // 2
+    return good[:mid] + b"xx" + good[mid + 40:]
+
+
+def test_over_stdio_errors_are_tool_errors_and_stdout_is_only_protocol(handoff):
+    from mcp.types import LATEST_PROTOCOL_VERSION
+    not_pdf = put(handoff, "x.pdf", b"%PDF-1.4\nnot really")
+    damaged = put(handoff, "d.pdf", _damaged_pdf())
+    requests = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": LATEST_PROTOCOL_VERSION, "capabilities": {},
+            "clientInfo": {"name": "test", "version": "0"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "pdf_to_text",
+            "arguments": {"handoff_path": not_pdf, "record_id": "th-1", "source_path": "x.pdf"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "pdf_to_text",
+            "arguments": {"handoff_path": damaged, "record_id": "th-2", "source_path": "d.pdf"}}},
+    ]
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "server" / "vendor")}
+    proc = subprocess.Popen([sys.executable, str(ROOT / "server" / "archive_server.py")],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            env=env)
+    replies = {}
+    lines = []
+    try:
+        for request in requests:
+            proc.stdin.write((json.dumps(request) + "\n").encode())
+            proc.stdin.flush()
+            while "id" in request and request["id"] not in replies:
+                line = proc.stdout.readline()
+                assert line, proc.stderr.read().decode()
+                lines.append(line)
+                message = json.loads(line)          # every stdout line is a protocol message
+                assert message.get("jsonrpc") == "2.0"
+                if "id" in message:
+                    replies[message["id"]] = message
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=20)
+        rest = proc.stdout.read()
+        proc.stdout.close()
+        proc.stderr.close()
+    assert rest == b"", rest
+    refused = replies[2]["result"]
+    assert refused["isError"] is True
+    # The SDK puts "Error executing tool <name>: " before a tool's own sentence.
+    assert refused["content"][0]["text"] == "Error executing tool pdf_to_text: This file is not a PDF."
+    read = replies[3]["result"]
+    assert read.get("isError") is not True
+    assert json.loads(read["content"][0]["text"])["pages"] == 1

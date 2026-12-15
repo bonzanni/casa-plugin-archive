@@ -1,12 +1,24 @@
 """The archive plugin's MCP server: the tools a Casa agent uses to keep a
 document archive (page-marked text copies, page images, record checks)."""
+import contextlib
+import datetime
 import functools
 import inspect
+import json
+from pathlib import Path, PurePosixPath
 
 from pydantic import ConfigDict
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.utilities.types import Image
+
+import casa_handoff
+import cards
+import index
+import pdf_text  # first PDF import: it mutes MuPDF's stdout diagnostics
+import references
+import textcopy
 
 mcp = MCPServer("archive")
 
@@ -58,47 +70,323 @@ def _refuse_undeclared(tool) -> None:
     tool.parameters = strict.model_json_schema(by_alias=True)
 
 
+PRODUCER = "archive"
+_PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+_DAMAGED = "This PDF could not be read: it looks damaged."
+_STATES_SENTENCE = ('state must be "scan" (you read the page from its image) or "unreadable" '
+                    '(you could not read it); "text" is only for text taken from the PDF itself.')
+_SHAPES_SENTENCE = ("Pass either page, text and state together to write one page, or "
+                    "record_id and source_path together to give the text copy its final "
+                    "record, and nothing else.")
+
+
+# --- refusals as sentences -----------------------------------------------------
+
+def _sentence(text) -> str:
+    """One line, capitalised, ending in a full stop."""
+    text = " ".join(str(text).split()) or "Something went wrong"
+    text = text[0].upper() + text[1:]
+    return text if text.endswith((".", "?", "!")) else text + "."
+
+
+@contextlib.contextmanager
+def _plainly():
+    """Turn whatever goes wrong inside a tool into one plain sentence."""
+    try:
+        yield
+    except ToolError as exc:
+        raise ToolError(_sentence(str(exc))) from None
+    except casa_handoff.HandoffError as exc:
+        if exc.kind == "not_a_handoff_file":
+            raise ToolError("There is no file in the handoff folder at that path; use the "
+                            "handoff path another tool returned.") from None
+        if exc.kind == "file_too_large":
+            raise ToolError(f"This file is larger than the handoff folder's limit of "
+                            f"{casa_handoff.MAX_FILE_BYTES:,} bytes.") from None
+        raise ToolError(_sentence(exc)) from None
+    except (textcopy.TextCopyError, cards.CardError, pdf_text.PdfError) as exc:
+        raise ToolError(_sentence(exc.message)) from None
+    except Exception as exc:
+        raise ToolError(_sentence(str(exc) or "Something went wrong")) from None
+
+
+def _pdf(fn, *args):
+    """Call a pdf_text function; a PDF that breaks it gets one sentence."""
+    try:
+        return fn(*args)
+    except pdf_text.PdfError as exc:
+        raise ToolError(_sentence(exc.message)) from None
+    except Exception:
+        raise ToolError(_DAMAGED) from None
+
+
+# --- the handoff folder ----------------------------------------------------------
+
+def _take(path: str) -> bytes:
+    return casa_handoff.capture(path)[1]
+
+
+def _put(filename: str, text: str) -> str:
+    return casa_handoff.publish(PRODUCER, filename, data=text.encode("utf-8"))["path"]
+
+
+def _copy_name(source_path: str) -> str:
+    """`<source file's base name without extension>.text.md`."""
+    stem = PurePosixPath(PurePosixPath(source_path).name).stem
+    return f"{stem or 'document'}.text.md"
+
+
+def _read_copy(path: str) -> tuple[str, textcopy.TextCopy]:
+    name, data = casa_handoff.capture(path)
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ToolError("This file is not a text copy: it is not UTF-8 text.") from None
+    try:
+        return name, textcopy.parse(text)
+    except textcopy.TextCopyError as exc:
+        raise ToolError(_sentence(f"This file is not a text copy made by pdf_to_text: {exc.message}")) from None
+
+
+def _require_page(tc: textcopy.TextCopy, page) -> textcopy.Page:
+    for p in tc.pages:
+        if p.number == page:
+            return p
+    count = len(tc.pages)
+    raise ToolError(f"This text copy has {count} page{'' if count == 1 else 's'}; there is no page {page}.")
+
+
+def _plugin_version() -> str:
+    manifest = json.loads((_PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    return manifest["version"]
+
+
+def _reply(data: dict) -> str:
+    return json.dumps(data, ensure_ascii=False)
+
+
+# --- the tools ---------------------------------------------------------------------
+
 @_tool
 def read_reference(name: str) -> str:
-    """Return one of the archive skill's reference files, by name."""
-    raise ToolError("not built yet")
+    """Read one of the archive skill's reference files, by name. Use it when the
+    skill tells you to open a reference: the full baseline rules, how to define a
+    new archive, the GUIDE.md and README.md templates, the baseline changelog, or
+    how to convert a legacy archive.
+
+    Arguments:
+    - name: one of "baseline-v1", "define-archive", "guide-template",
+      "readme-template", "changelog", "migrate-legacy" (no ".md", no folder).
+
+    Returns the file's text as it is. Any other name is refused with a sentence
+    listing the valid ones. It reads only this plugin's own reference files.
+    """
+    with _plainly():
+        try:
+            return references.read(name)
+        except KeyError as exc:
+            raise ToolError(exc.args[0]) from None
+        except OSError:
+            raise ToolError(f"The reference {name} is missing from this plugin's install.") from None
 
 
 @_tool
 def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
-    """Turn a PDF in the handoff folder into a page-marked text copy, and list
-    the pages worth looking at."""
-    raise ToolError("not built yet")
+    """Make a page-marked text copy of a PDF, and list the pages worth looking at.
+    Use it first when filing or reading a PDF: it gives you the document's text
+    page by page, so you can read it and later cite pages as [p.N].
+
+    Arguments:
+    - handoff_path: the PDF's path in the handoff folder, as another tool returned
+      it (for example the path the Drive plugin's download returned).
+    - record_id: the id of the record the text copy belongs to. When the record
+      has no id yet, pass a placeholder and set the final one later with
+      set_page_text.
+    - source_path: where the original PDF sits in the archive (for example
+      "_inbox/scan.pdf"); it is written into the text copy's header, and the text
+      copy is named after its file name: "scan.pdf" gives "scan.text.md".
+
+    Returns JSON:
+    - text_path: the handoff path of the new text copy (upload this file with the
+      Drive plugin; pass it to page_image and set_page_text).
+    - pages: how many pages the PDF has.
+    - sha256 and bytes: the PDF's SHA-256 hash and its size in bytes.
+    - text_status: "text-layer" (every page has text from the PDF itself), "scan"
+      (some page is marked as read from an image) or "partial" (some page has no
+      text yet and is marked unreadable).
+    - look_at: page numbers worth looking at with page_image: pages with no text,
+      pages that are mostly an image (a scan, even one with a hidden text layer),
+      and pages with filled form fields. A hint, not a verdict.
+
+    It does not read scanned pages: it has no OCR. For each page in look_at, look
+    at it with page_image and write what you read with set_page_text. It never
+    changes the PDF.
+    """
+    with _plainly():
+        pdf = _take(handoff_path)
+        made = datetime.date.today().isoformat()
+        converted = _pdf(pdf_text.convert, pdf, record_id, source_path, made, _plugin_version())
+        path = _put(_copy_name(source_path), textcopy.render(converted.text_copy))
+        return _reply({
+            "text_path": path,
+            "pages": len(converted.text_copy.pages),
+            "sha256": converted.sha256,
+            "bytes": converted.size,
+            "text_status": converted.text_copy.header["text_status"],
+            "look_at": converted.look_at,
+        })
 
 
 @_tool
 def page_image(pdf_path: str, page: int, text_path: str | None = None) -> list:
-    """Return one page of a PDF as an image; when a text copy is given, that
-    page's text comes with it."""
-    raise ToolError("not built yet")
+    """Show one page of a PDF as an image, as a person would see it (stamps,
+    handwriting and annotations included). Use it to read a scanned page, to
+    check a page pdf_to_text listed in look_at, or to look at the page an answer
+    rests on before relying on it.
+
+    Arguments:
+    - pdf_path: the PDF's path in the handoff folder, as another tool returned it
+      (for example the path the Drive plugin's download returned).
+    - page: the page number, counting from 1.
+    - text_path: optional; the handoff path of that PDF's text copy (from
+      pdf_to_text or set_page_text). Give it to compare the image with the text.
+
+    Returns the page as a PNG image; with text_path, also that page's marker line
+    (such as "[p.3 | scan]") and its text exactly as they stand in the text copy.
+
+    It does not read the image for you and never changes anything: to put your
+    reading into the text copy, call set_page_text.
+    """
+    with _plainly():
+        png = _pdf(pdf_text.render_page, _take(pdf_path), page)
+        out = [Image(data=png, format="png")]
+        if text_path is not None:
+            _, tc = _read_copy(text_path)
+            one = textcopy.TextCopy(tc.header, [_require_page(tc, page)])
+            out.append(textcopy.render(one).split("\n```\n", 1)[1].strip("\n"))
+        return out
 
 
 @_tool
 def set_page_text(text_path: str, page: int | None = None, text: str | None = None,
                   state: str | None = None, record_id: str | None = None,
                   source_path: str | None = None) -> str:
-    """Write your reading of one page into a text copy, or set the copy's final
-    record id and source path."""
-    raise ToolError("not built yet")
+    """Change a text copy, in one of two ways. Each call writes a new text copy
+    to the handoff folder and returns its path; the one you passed is left as it
+    was, so always continue with the path this returns.
+
+    1. Write your reading of one page: pass page, text and state.
+    2. Give the text copy its final record: pass record_id and source_path (after
+       you have decided the record's id and filed the original).
+    Any other combination is refused.
+
+    Arguments:
+    - text_path: the handoff path of the text copy, as pdf_to_text or an earlier
+      set_page_text returned it.
+    - page: the page number, counting from 1.
+    - text: the page's text as you read it from page_image; it replaces the
+      page's text. May be empty for an unreadable page.
+    - state: "scan" when you read the page from its image, or "unreadable" when
+      you could not read it.
+    - record_id: the record's final id; written into the text copy's header.
+    - source_path: the original's final path in the archive (for example
+      "30-Tax/2025/2025-03-12_aanslag_th-7c21e4.pdf"); written into the header,
+      and the new text copy is named after its file name
+      ("2025-03-12_aanslag_th-7c21e4.text.md"). A page edit keeps the file name.
+
+    Returns JSON:
+    - text_path: the handoff path of the new text copy.
+    - text_status: "text-layer", "scan" or "partial", as in pdf_to_text.
+    - unreadable: the page numbers still marked unreadable.
+
+    It does not check your reading, and it does not upload anything: upload the
+    returned file with the Drive plugin.
+    """
+    with _plainly():
+        editing = page is not None and text is not None and state is not None
+        naming = record_id is not None and source_path is not None
+        if not (editing and record_id is None and source_path is None) and \
+                not (naming and page is None and text is None and state is None):
+            raise ToolError(_SHAPES_SENTENCE)
+        name, tc = _read_copy(text_path)
+        if editing:
+            if state not in ("scan", "unreadable"):
+                raise ToolError(_sentence(_STATES_SENTENCE))
+            _require_page(tc, page)
+            tc = textcopy.set_page(tc, page, text, state)
+        else:
+            tc = textcopy.set_identity(tc, record_id, source_path)
+            name = _copy_name(source_path)
+        path = _put(name, textcopy.render(tc))
+        return _reply({
+            "text_path": path,
+            "text_status": textcopy.text_status(tc.pages),
+            "unreadable": [p.number for p in tc.pages if p.state == "unreadable"],
+        })
+
+
+def _kind(text: str) -> str:
+    lines = text.lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    first = next((line for line in lines if line.strip()), "")
+    if first.strip() == "```yaml":
+        return "card"
+    if cards.unescape(first).startswith("# "):
+        return "index"
+    raise ToolError('This text is neither a record card, which opens with a ```yaml block, '
+                    'nor an INDEX.md, which opens with a "# " title line.')
 
 
 @_tool
 def check(text: str, file_name: str | None = None) -> str:
-    """Report mechanical problems in a record card or an INDEX.md. Never
-    changes anything."""
-    raise ToolError("not built yet")
+    """Check a record card or an INDEX.md for mechanical problems before you
+    write it, or after someone edited it. A text that opens with a ```yaml block
+    is checked as a card; one that opens with a "# " title line as an index.
+
+    For a card: the header parses, values are quoted, required fields are
+    present, vocabulary values are valid, the id is well formed and matches the
+    file name, and the card's size. For an index: row and size limits, broken
+    cells, duplicate ids. Backslash escapes that Google Docs adds are read as the
+    character they escape.
+
+    Arguments:
+    - text: the full text of the card or the INDEX.md.
+    - file_name: for a card, its file name (for example
+      "2026-06-30_share-purchase-agreement_th-91be07.md"), so the id in the name
+      can be compared with the header. Ignored for an index.
+
+    Returns JSON:
+    - kind: "card" or "index".
+    - problems: a list of {"code", "message"}; each must be fixed.
+    - warnings: a list of {"code", "message"}; worth a look, not an error.
+    Both lists are empty when all is well.
+
+    It reports mechanical problems only: it never judges whether a title, date,
+    type or summary is right, and it never changes the text.
+    """
+    with _plainly():
+        kind = _kind(text)
+        findings = cards.check_card(text, file_name) if kind == "card" else index.check_index(text)
+        return _reply({
+            "kind": kind,
+            "problems": [{"code": f.code, "message": f.message} for f in findings if f.level == "problem"],
+            "warnings": [{"code": f.code, "message": f.message} for f in findings if f.level == "warning"],
+        })
 
 
 @_tool
 def index_row(card: str) -> str:
-    """Render a record card's row for INDEX.md."""
-    raise ToolError("not built yet")
+    """Make a record card's row for its folder's INDEX.md. Use it every time you
+    add or update a row, so the row always says exactly what the card says.
 
+    Arguments:
+    - card: the full text of the record card.
+
+    Returns the row as one line of plain text, ready to put in the INDEX.md
+    table. A card with problems has no row: the refusal names the problems; run
+    check on the card to see them in full. It does not write the INDEX.md.
+    """
+    with _plainly():
+        return index.index_row(card)
 
 def main() -> None:
     mcp.run()
