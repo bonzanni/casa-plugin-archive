@@ -3,6 +3,8 @@ document archive (page-marked text copies, page images, record checks)."""
 import functools
 import inspect
 
+from pydantic import ConfigDict
+
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -19,7 +21,9 @@ def _tool(fn):
     exception that is not a ToolError. Every failure keeps its text, so each
     is raised as the SDK's ToolError, whose text reaches the agent.
 
-    Output stays unstructured, the text-only result Casa reads.
+    Output stays unstructured, the text-only result Casa reads. A call with an
+    argument `fn` does not declare is refused, and the served schema says so
+    (`_refuse_undeclared`).
     """
     @functools.wraps(fn)
     async def call(**kwargs):
@@ -32,7 +36,26 @@ def _tool(fn):
             raise ToolError(str(exc) or type(exc).__name__) from exc
 
     mcp.tool(structured_output=False)(call)
+    _refuse_undeclared(mcp._tool_manager.get_tool(fn.__name__))
     return fn
+
+
+def _refuse_undeclared(tool) -> None:
+    """Make the registered `tool` refuse an argument its signature does not
+    declare, and publish that in its input schema.
+
+    The SDK's argument model ignores such an argument: the call passes, the
+    tool never sees it, and nothing says so, while Casa's tap card shows the
+    call's arguments as they were sent. The SDK has no setting for this, and
+    server/vendor is not edited: the tool's argument model is replaced by a
+    subclass of itself with pydantic's `extra="forbid"` (the SDK reads
+    `arg_model` on every call), and the schema is the subclass's, which
+    carries `"additionalProperties": false`.
+    """
+    model = tool.fn_metadata.arg_model
+    strict = type(model.__name__, (model,), {"model_config": ConfigDict(extra="forbid")})
+    tool.fn_metadata.arg_model = strict
+    tool.parameters = strict.model_json_schema(by_alias=True)
 
 
 @_tool
