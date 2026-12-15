@@ -117,3 +117,135 @@ def index_with(rows: int, pad_to_bytes: int | None = None) -> str:
         if short > 0:
             text = build(" " + "x" * (short - 1))
     return text
+
+
+# --- PDFs, generated in code (no PDF or image file is ever kept in the repo) --
+
+import pymupdf  # noqa: E402  (tests/conftest.py puts server/vendor on the path)
+
+_W, _H = 595.3, 841.9  # A4 in points
+
+
+def _doc_bytes(doc) -> bytes:
+    try:
+        return doc.tobytes()
+    finally:
+        doc.close()
+
+
+def text_pdf(pages: list[str]) -> bytes:
+    """One page per string, the string as ordinary visible text."""
+    doc = pymupdf.open()
+    for text in pages:
+        doc.new_page(width=_W, height=_H).insert_text((72, 100), text)
+    return _doc_bytes(doc)
+
+
+def _grey_pixmap() -> pymupdf.Pixmap:
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 85), False)
+    pix.clear_with(220)
+    return pix
+
+
+def scan_pdf(pages: int, hidden_text: str | None = None) -> bytes:
+    """Pages that are each one full-page image, as a scanner makes them.
+
+    ``hidden_text`` is drawn on every page in render mode 3 (invisible): the
+    way a scanner's own OCR layer looks.
+    """
+    doc = pymupdf.open()
+    pix = _grey_pixmap()
+    for _ in range(pages):
+        page = doc.new_page(width=_W, height=_H)
+        page.insert_image(page.rect, pixmap=pix, keep_proportion=False)
+        if hidden_text is not None:
+            page.insert_text((72, 100), hidden_text, render_mode=3)
+    return _doc_bytes(doc)
+
+
+def images_pdf(boxes: list[tuple[float, float, float, float]]) -> bytes:
+    """One page with a line of visible text and one image per box.
+
+    Boxes are fractions of the page (x0, y0, x1, y1) and may reach past its edge.
+    """
+    doc = pymupdf.open()
+    page = doc.new_page(width=_W, height=_H)
+    pix = _grey_pixmap()
+    for x0, y0, x1, y1 in boxes:
+        page.insert_image(pymupdf.Rect(x0 * _W, y0 * _H, x1 * _W, y1 * _H), pixmap=pix,
+                          keep_proportion=False)
+    page.insert_text((72, _H * 0.7), "Aanslag 2025")
+    return _doc_bytes(doc)
+
+
+def form_pdf(values: dict[str, str]) -> bytes:
+    """One page with a label and one text field per item, filled with its value."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=_W, height=_H)
+    page.insert_text((72, 72), "Aangifte")
+    for i, (name, value) in enumerate(values.items()):
+        widget = pymupdf.Widget()
+        widget.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        widget.field_name = name
+        widget.field_value = value
+        widget.rect = pymupdf.Rect(200, 100 + 40 * i, 450, 125 + 40 * i)
+        page.add_widget(widget)
+    return _doc_bytes(doc)
+
+
+def _with_labels(labels: list[dict], pages: int) -> bytes:
+    doc = pymupdf.open()
+    for n in range(1, pages + 1):
+        doc.new_page(width=_W, height=_H).insert_text((72, 100), f"Page {n}")
+    doc.set_page_labels(labels)
+    return _doc_bytes(doc)
+
+
+def labelled_pdf() -> bytes:
+    """Three pages printed as i, ii, 1."""
+    return _with_labels([{"startpage": 0, "prefix": "", "style": "r", "firstpagenum": 1},
+                         {"startpage": 2, "prefix": "", "style": "D", "firstpagenum": 1}], 3)
+
+
+def odd_labelled_pdf() -> bytes:
+    """Seven pages printed as "a|b", " ", "3", " iv ", "x]y", "c<newline>d", "e\\f".
+
+    The /PageLabels tree is written by hand with hex strings, so each label
+    holds exactly these characters (``set_page_labels`` would escape some).
+    """
+    doc = pymupdf.open()
+    for n in range(1, 8):
+        doc.new_page(width=_W, height=_H).insert_text((72, 100), f"Page {n}")
+    prefixes = {0: "a|b", 1: " ", 3: " iv ", 4: "x]y", 5: "c\nd", 6: "e\\f"}
+    nums = []
+    for n in range(7):
+        if n == 2:  # printed "3", the same as its page number
+            nums.append("2<</S/D/St 3>>")
+        else:
+            nums.append(f"{n}<</P<{prefixes[n].encode().hex()}>>>")
+    doc.xref_set_key(doc.pdf_catalog(), "PageLabels", f"<</Nums[{' '.join(nums)}]>>")
+    return _doc_bytes(doc)
+
+
+def encrypted_pdf() -> bytes:
+    doc = pymupdf.open()
+    doc.new_page(width=_W, height=_H).insert_text((72, 100), "Aanslag 2025")
+    try:
+        return doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="owner", user_pw="user")
+    finally:
+        doc.close()
+
+
+def empty_pdf() -> bytes:
+    """A well-formed PDF with no pages (PyMuPDF refuses to save one, so it is written by hand)."""
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [] /Count 0 >>"]
+    out = bytearray(b"%PDF-1.7\n")
+    offsets = []
+    for n, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
