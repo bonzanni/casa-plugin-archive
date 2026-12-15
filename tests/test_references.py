@@ -5,7 +5,6 @@ from archive_server import read_reference
 from mcp.server.mcpserver.exceptions import ToolError
 
 
-@pytest.mark.xfail(strict=True, reason="the reference files are written in Task 7")
 def test_every_reference_is_readable():
     for name in references.NAMES: assert references.read(name).strip()
     with pytest.raises(ToolError): read_reference("../../etc/passwd")

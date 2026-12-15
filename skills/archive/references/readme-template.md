@@ -1,0 +1,45 @@
+# <Archive name>: start here
+
+<!-- Template. This page is for people, not agents: keep it plain and short (under 120 lines). Replace every <...>, delete the lines that do not apply, and delete this comment. Write a new date in the next line whenever you review the page. -->
+
+As of <YYYY-MM-DD>. This folder is the document archive of <owner>. It holds <what, in one sentence>. An assistant, <keeper's name>, keeps it in order; you can read everything here yourself with nothing but Google Drive.
+
+## Where things are
+
+| Folder | <Name in the owner's language> | What is in it |
+|---|---|---|
+| `10-<Name>` | <name> | <what> |
+| `90-Matters` | <name> | Deals, disputes and projects, one folder each |
+| `00-Notes` | <name> | Summaries the assistant wrote from the documents; each says which documents it rests on |
+| `_inbox` | | New documents waiting to be filed |
+
+Each folder has an `INDEX.md`: a table of its documents, oldest first. Open it to see what is there.
+
+## Finding a document
+
+- Browse to the folder and open its `INDEX.md`, or ask the assistant.
+- Every document has a short code at the end of its file name, such as `th-91be07`. Typing that code in Drive's search finds the document and everything that belongs to it, even if it was moved.
+- Beside each document, in the folder `_records`, there is a card with the same name ending in `.md` (what the document is, in a few lines) and a file ending in `.text.md` (its full text, page by page).
+
+## Adding a document
+
+- **Send it to the assistant in chat, with a caption** that says what you want, such as "file this". A file sent with no caption is only stored: nothing happens until you ask.
+- **Drop a large file (over 8 MB) straight into `_inbox`** in Drive. Chat does not take files that large. <The assistant looks in `_inbox` every <day>. | Tell the assistant when you have put something there.>
+- The assistant tells you in one line where the document went. It asks you a question only when it really cannot tell where a document belongs or what it is.
+
+## What you may change
+
+- **You may edit a card** (a `.md` file in `_records`): open it in Google Docs and correct what is wrong. What you write stands.
+- Leave the originals as they are. They are locked on purpose, so that a document in this archive is always exactly the document that was filed.
+- Leave the `.text.md` files to the assistant, and keep the code at the end of a file name.
+- Nothing is ever deleted here unless you say so yourself.
+
+## Paper originals and contacts
+
+- Paper originals: <where they are: the safe at the office, the notary's name and file number>
+- Whom to contact: <notary, accountant, adviser, each with what they hold>
+- Passwords are not in this archive. They are in <where the password manager is>.
+
+## How this archive works
+
+The rules are in `GUIDE.md`, and `_archive/baseline-v1.md` explains the format in full.

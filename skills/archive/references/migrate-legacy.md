@@ -1,0 +1,30 @@
+# Converting a legacy archive
+
+A legacy archive is a folder of documents that follows no baseline: its GUIDE declares none, or it has no GUIDE. Converting it means building a v1 archive from it, in a new place. The legacy folder stays exactly as it is, because its files are originals and the first floor covers them; what becomes of it afterwards is the operator's decision.
+
+Define the new archive first (`define-archive`): the legacy folder's own names and notes are the best source for the sections, and the operator approves the GUIDE and README before you convert anything. Then convert, by the rules below. They exist because a legacy archive is organised by file, and v1 by document.
+
+## The rules
+
+1. **One card per logical document, not per file.** Where two files are the same document in two formats (a Word file and the PDF made from it), they share one card: the PDF is the `original`, the Word file the `source`. Decide from the content and from any log the archive kept. A shared file name is a hint, not proof. Ask the operator where you cannot tell.
+2. **A legacy text copy belongs to the file it was made from**, as its own header or the archive's log says, never by file name alone. Leave a copy whose source is unclear unassigned, and list it for review.
+3. **Reuse legacy text where it covers the page.** Run `pdf_to_text` on the original: it takes the text of every page that has a text layer and lists the pages that have none. For those pages, write the legacy copy's text for that page with `set_page_text` and state `scan`: text for a page without a text layer came from reading its image (OCR), whoever did it. A page the legacy copy left empty is read from its image, like any scanned page. A legacy copy that was shortened, summarised or redacted does not cover the page: take the text from the original.
+4. **A text dump of a Word file or spreadsheet** is kept as that file's text copy, named `<base>.text.md` and listed in the card with role `text` and `text_status` "text-layer". No tool in v1 makes or page-marks such a copy, so say in the card's `Reading:` line that it is the legacy dump and has no page marks.
+5. **Notes become notes.** A legacy README or notes file that explains a group of documents becomes a page in `00-Notes/`. Keep whatever numbers or codes it uses for things, so that older references to them still lead somewhere.
+6. **A legacy log becomes history.** Each of its rows about a document becomes an early History line on that document's card, with its own date, and the rows together open the first monthly log. Then add one `migrate` line per card for the conversion itself.
+7. **Superseded originals get cards too**, with `status: "superseded"` and `replaced_by` naming the record that replaced them. An archive that only shows current documents hides how things came to be.
+8. **Working material stays out.** Drafts of figures, scratch files and inputs for work in progress are not documents of record. Say what you left out and why.
+
+Everything else is ordinary filing: the id comes from the original's hash, `filed` is the day of the conversion, names follow the baseline, and every card and index passes `check`.
+
+## An example
+
+A legacy folder `contracts/` holds `spa-target.docx`, `spa-target.pdf`, `text/spa-target.txt` (its first line says "from spa-target.pdf, 12 pages"), `old/articles-2019.pdf` and `articles-2024.pdf`, and a `LOG.md` with one row per file added.
+
+- `spa-target.pdf` and `spa-target.docx` are one document: one card, `th-91be07`, with the PDF as `original` and the Word file as `source`. The text file names the PDF as its source, so its pages are reused for that record's text copy where `pdf_to_text` needs them.
+- `old/articles-2019.pdf` gets its own card with `status: "superseded"` and `replaced_by` the id of the 2024 articles; the 2024 card lists it under `replaces`.
+- The `LOG.md` row "2026-07-02 added spa-target.pdf" becomes the first History line of `th-91be07`: `- 2026-07-02 | legacy log | file | added spa-target.pdf`. The line after it is the conversion's: `- 2026-12-15 | keeper | migrate | converted from contracts/`.
+
+## Review
+
+Convert into a place the operator can look at before it becomes the archive. Report in one message: how many documents became how many records, what you left out, what is unassigned, and where you were unsure (the same doubts are in the cards' `Reading:` lines). The operator reviews the result and decides what happens to the legacy folder. You do not change or delete it.
