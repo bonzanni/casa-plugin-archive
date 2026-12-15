@@ -1,0 +1,393 @@
+"""Record cards: parse one, and report its mechanical problems.
+
+A card is UTF-8 Markdown that opens with a fenced ``yaml`` header, then a
+body with ``## Summary`` and ``## History``. ``check_card`` reports facts
+only (quoting, list style, vocabularies, dates, names, size); it never
+raises on bad input and never rewrites anything.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+from dataclasses import dataclass
+
+import yaml
+from yaml.events import (
+    AliasEvent,
+    CollectionEndEvent,
+    CollectionStartEvent,
+    MappingStartEvent,
+    ScalarEvent,
+    SequenceEndEvent,
+    SequenceStartEvent,
+)
+
+import vocab
+
+_ID = re.compile(vocab.ID_RE, re.ASCII)
+_SLUG = re.compile(vocab.SLUG_RE, re.ASCII)
+_FULL_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
+_MONTH = re.compile(r"([0-9]{4})-([0-9]{2})")
+_YEAR = re.compile(r"[0-9]{4}")
+_NAME_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_SHA256 = re.compile(r"[0-9a-fA-F]{64}")
+_ESCAPED = re.compile(r"\\([\[\]|#_*])")
+_ESCAPED_ORDINAL = re.compile(r"(?<=[0-9])\\\.")
+
+HEADINGS = ("Summary", "History")
+
+
+@dataclass(frozen=True)
+class Finding:
+    level: str  # "problem" | "warning"
+    code: str
+    message: str
+
+
+class CardError(Exception):
+    """A card that cannot be read at all: ``no_header`` or ``bad_yaml``."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass
+class Card:
+    header: dict
+    body: str
+
+
+def unescape(text: str) -> str:
+    """Read the backslash escapes Google Docs adds as their literal character."""
+    return _ESCAPED_ORDINAL.sub(".", _ESCAPED.sub(r"\1", text))
+
+
+# --- reading -----------------------------------------------------------------
+
+def _normalize(text: str) -> str:
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _split(text: str) -> tuple[str, str | None]:
+    """Header text and body; body is None when the block is never closed."""
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if start is None or lines[start].strip() != "```yaml":
+        raise CardError("no_header", "the card must open with a fenced ```yaml block")
+    for end in range(start + 1, len(lines)):
+        if lines[end].strip() == "```":
+            return "\n".join(lines[start + 1:end]), "\n".join(lines[end + 1:])
+    return "\n".join(lines[start + 1:]), None
+
+
+def _load(header_text: str) -> dict:
+    try:
+        # BaseLoader keeps every scalar as text: an unquoted date stays a
+        # string, so one slip is one finding, not a cascade.
+        data = yaml.load(header_text, Loader=yaml.BaseLoader)
+    except (yaml.YAMLError, RecursionError) as err:
+        raise CardError("bad_yaml", f"the yaml header does not parse: {err}") from None
+    if not isinstance(data, dict):
+        raise CardError("bad_yaml", "the yaml header must be a mapping of field: value lines")
+    return data
+
+
+def parse_card(text: str) -> Card:
+    """Header and body of a card; raises CardError (no_header, bad_yaml)."""
+    header_text, body = _split(_normalize(text))
+    if body is None:
+        raise CardError("bad_yaml", "the ```yaml block is never closed with ```")
+    return Card(header=_load(header_text), body=body)
+
+
+# --- checking ----------------------------------------------------------------
+
+def _problem(code: str, message: str) -> Finding:
+    return Finding("problem", code, message)
+
+
+class _Frame:
+    __slots__ = ("is_map", "is_flow", "expect_key", "key", "index")
+
+    def __init__(self, is_map: bool, is_flow: bool):
+        self.is_map = is_map
+        self.is_flow = is_flow
+        self.expect_key = True
+        self.key = None
+        self.index = 0
+
+
+def _where(stack: list[_Frame]) -> str:
+    out = ""
+    for frame in stack:
+        if frame.is_map:
+            if frame.key is not None:
+                out += ("." if out else "") + str(frame.key)
+        else:
+            out += f"[{frame.index}]"
+    return out
+
+
+def _style_findings(header_text: str) -> list[Finding]:
+    """Quoting and list style, read from PyYAML's event stream.
+
+    A stack of open collections tells whether a scalar is a key (exempt) or a
+    value (must be double-quoted, ``style == '"'``). A flow collection
+    (``flow_style is True``) is allowed only as the empty sequence ``[]``.
+    """
+    events = list(yaml.parse(header_text, Loader=yaml.BaseLoader))
+    unquoted: list[Finding] = []
+    flows: list[Finding] = []
+    stack: list[_Frame] = []
+    flow_depth = 0
+
+    def node_done():
+        if stack:
+            top = stack[-1]
+            if top.is_map:
+                top.expect_key = not top.expect_key
+            else:
+                top.index += 1
+
+    for i, event in enumerate(events):
+        is_key = bool(stack) and stack[-1].is_map and stack[-1].expect_key
+        field = str(stack[0].key) if stack and stack[0].is_map else "header"
+        if isinstance(event, CollectionEndEvent):
+            frame = stack.pop()
+            if frame.is_flow:
+                flow_depth -= 1
+            node_done()
+        elif isinstance(event, (ScalarEvent, AliasEvent)):
+            if is_key:
+                stack[-1].key = event.value if isinstance(event, ScalarEvent) else "*alias"
+            elif stack and getattr(event, "style", None) != '"':
+                unquoted.append(_problem(
+                    f"unquoted_value:{field}",
+                    f"{_where(stack)}: the value must be double-quoted, like \"...\"",
+                ))
+            node_done()
+        elif isinstance(event, CollectionStartEvent):
+            is_flow = event.flow_style is True
+            empty_list = (isinstance(event, SequenceStartEvent)
+                          and isinstance(events[i + 1], SequenceEndEvent))
+            if is_flow and stack and not is_key and not empty_list and flow_depth == 0:
+                flows.append(_problem(
+                    f"flow_list:{field}",
+                    f"{_where(stack)}: write lists in block style, one \"- item\" per line; "
+                    "only an empty list may be written []",
+                ))
+            if is_flow:
+                flow_depth += 1
+            stack.append(_Frame(isinstance(event, MappingStartEvent), is_flow))
+    return unquoted + flows
+
+
+def _allowed(value, allowed: frozenset) -> bool:
+    return isinstance(value, str) and value in allowed
+
+
+def _text(value) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _date_ok(value, *, partial: bool) -> bool:
+    if not isinstance(value, str):
+        return False
+    if partial:
+        if value == "unknown" or _YEAR.fullmatch(value):
+            return True
+        m = _MONTH.fullmatch(value)
+        if m:
+            return 1 <= int(m.group(2)) <= 12
+    m = _FULL_DATE.fullmatch(value)
+    if not m:
+        return False
+    try:
+        datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return False
+    return True
+
+
+def _expected_name_date(header: dict) -> str | None:
+    date = header.get("date")
+    if not _date_ok(date, partial=True):
+        return None
+    if date == "unknown":
+        if header.get("status") == "missing":
+            filed = header.get("filed")
+            return filed if _date_ok(filed, partial=False) else None
+        return "undated"
+    parts = date.split("-")
+    return "-".join(parts + ["00"] * (3 - len(parts)))
+
+
+def _file_entries(header: dict) -> list[dict]:
+    files = header.get("files")
+    return [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+
+
+def _missing(header: dict, field: str) -> bool:
+    if field == "files":
+        return not isinstance(header.get("files"), list)
+    return field not in header or header[field] in ("", None)
+
+
+def _header_findings(header: dict) -> list[Finding]:
+    out: list[Finding] = []
+    files = _file_entries(header)
+
+    # missing_field
+    for field in vocab.REQUIRED:
+        if _missing(header, field):
+            what = "a block-style list (or [] for a missing record)" if field == "files" else "a value"
+            out.append(_problem(f"missing_field:{field}", f"{field} is required: give it {what}"))
+    language = header.get("language")
+    if not _missing(header, "language") and language not in ("en", "unknown") and _missing(header, "title_en"):
+        out.append(_problem("missing_field:title_en",
+                            "title_en is required when language is not \"en\": give an English gloss of the title"))
+    for n, entry in enumerate(files):
+        if entry.get("role") == "text" and entry.get("text_status") in (None, ""):
+            out.append(_problem("missing_field:text_status",
+                                f"files[{n}]: a text file needs text_status, one of "
+                                + ", ".join(sorted(vocab.TEXT_STATUSES))))
+
+    # bad_value
+    for field, allowed in (("type", vocab.TYPES), ("status", vocab.STATUSES), ("access", vocab.ACCESS)):
+        value = header.get(field)
+        if field == "access" and value == "":
+            continue
+        if field in header and not _missing(header, field) and not _allowed(value, allowed):
+            out.append(_problem(f"bad_value:{field}",
+                                f"{field} is {value!r}; expected one of: " + ", ".join(sorted(allowed))))
+    for n, entry in enumerate(files):
+        for key, allowed in (("role", vocab.ROLES), ("text_status", vocab.TEXT_STATUSES)):
+            value = entry.get(key)
+            if key in entry and value != "" and not _allowed(value, allowed):
+                out.append(_problem(f"bad_value:{key}",
+                                    f"files[{n}].{key} is {value!r}; expected one of: "
+                                    + ", ".join(sorted(allowed))))
+
+    # unknown_retention
+    retention = header.get("retention")
+    if not _missing(header, "retention") and not _allowed(retention, vocab.RETENTION):
+        out.append(Finding("warning", "unknown_retention",
+                           f"retention {retention!r} is not a baseline class ("
+                           + ", ".join(sorted(vocab.RETENTION))
+                           + "); fine if the GUIDE adds it"))
+
+    # bad_id
+    id_ = header.get("id")
+    if not _missing(header, "id") and not (isinstance(id_, str) and _ID.fullmatch(id_)):
+        out.append(_problem("bad_id", f"id {id_!r} must look like \"th-91be07\" "
+                                      "(prefix, hyphen, 6+ lowercase hex) or \"th-x261215a\" for a placeholder"))
+
+    # bad_date
+    for field, partial in (("date", True), ("status_as_of", False), ("filed", False)):
+        if not _missing(header, field) and not _date_ok(header[field], partial=partial):
+            expected = ("a real YYYY-MM-DD, YYYY-MM, YYYY or \"unknown\"" if partial
+                        else "a real YYYY-MM-DD")
+            out.append(_problem(f"bad_date:{field}", f"{field} is {header[field]!r}; expected {expected}"))
+
+    # files_on_missing / no_original
+    if isinstance(header.get("files"), list):
+        if header.get("status") == "missing":
+            if header["files"]:
+                out.append(_problem("files_on_missing",
+                                    "a missing record has no files: write files: []"))
+        else:
+            originals = [f for f in files if f.get("role") == "original"]
+            if not originals:
+                out.append(_problem("no_original", "files needs an entry with role \"original\""))
+            elif not any(_original_complete(f) for f in originals):
+                lacking = _original_lacks(originals[0])
+                out.append(_problem("no_original",
+                                    "the original in files lacks " + ", ".join(lacking)))
+    return out
+
+
+def _original_lacks(entry: dict) -> list[str]:
+    lacking = [k for k in ("path", "format", "bytes") if not _text(entry.get(k))]
+    sha = entry.get("sha256")
+    if not (isinstance(sha, str) and _SHA256.fullmatch(sha)):
+        lacking.append("sha256 (64 hex characters)")
+    return lacking
+
+
+def _original_complete(entry: dict) -> bool:
+    return not _original_lacks(entry)
+
+
+def _name_findings(header: dict, file_name: str) -> list[Finding]:
+    name = file_name.replace("\\", "/").rsplit("/", 1)[-1]
+    form = "<YYYY-MM-DD or undated>_<slug>_<id>.md, slug of a-z 0-9 - (at most 40)"
+    parts = name[:-3].split("_") if name.endswith(".md") else []
+    if len(parts) != 3:
+        return [_problem("bad_name", f"file name {name!r} must be {form}")]
+    date_part, slug, name_id = parts
+    if not ((date_part == "undated" or _NAME_DATE.fullmatch(date_part))
+            and _SLUG.fullmatch(slug) and _ID.fullmatch(name_id)):
+        return [_problem("bad_name", f"file name {name!r} must be {form}")]
+    out = []
+    if name_id != header.get("id"):
+        out.append(_problem("name_mismatch",
+                            f"file name id {name_id!r} differs from the header id {header.get('id')!r}"))
+    expected = _expected_name_date(header)
+    if expected is not None and date_part != expected:
+        out.append(_problem("name_mismatch",
+                            f"file name date part {date_part!r} should be {expected!r} for date "
+                            f"{header.get('date')!r}"))
+    return out
+
+
+def _heading_findings(body: str) -> list[Finding]:
+    lines = {line.rstrip() for line in unescape(body).split("\n")}
+    return [_problem(f"missing_heading:{name}", f"the body needs a \"## {name}\" heading")
+            for name in HEADINGS if f"## {name}" not in lines]
+
+
+def check_card(text: str, file_name: str | None = None) -> list[Finding]:
+    """Mechanical problems and warnings of a card, in a stable order."""
+    if isinstance(text, (bytes, bytearray)):
+        text = bytes(text).decode("utf-8", errors="replace")
+    if not isinstance(text, str):
+        return [_problem("no_header", "the card is not text")]
+    normalized = _normalize(text)
+    try:
+        header_text, body = _split(normalized)
+    except CardError as err:
+        return [_problem(err.code, err.message)]
+
+    out: list[Finding] = []
+    if text.startswith("\ufeff"):
+        out.append(_problem("bom", "save the card as UTF-8 without a byte-order mark"))
+    if "\r" in text:
+        out.append(_problem("crlf", "use LF line ends, not CRLF"))
+
+    header = None
+    if body is None:
+        out.append(_problem("bad_yaml", "the ```yaml block is never closed with ```"))
+    else:
+        try:
+            header = _load(header_text)
+        except CardError as err:
+            out.append(_problem(err.code, err.message))
+
+    if header is not None:
+        out.extend(_style_findings(header_text))
+        out.extend(_header_findings(header))
+        out.extend(_heading_findings(body))
+        if file_name is not None:
+            out.extend(_name_findings(header, file_name))
+    elif body is not None:
+        out.extend(_heading_findings(body))
+
+    if len(text.encode("utf-8", errors="replace")) > vocab.CARD_WARN_BYTES:
+        out.append(Finding("warning", "too_big",
+                           f"the card is over {vocab.CARD_WARN_BYTES} bytes; shorten the summary"))
+    return out

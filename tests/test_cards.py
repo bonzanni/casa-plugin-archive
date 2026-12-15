@@ -1,0 +1,240 @@
+import pytest
+
+import vocab
+from cards import Card, CardError, Finding, check_card, parse_card, unescape
+from fixtures import SHA256, card
+
+NAME = "2026-06-30_share-purchase-agreement_th-91be07.md"
+ORIGINAL_SHA = f'sha256: "{SHA256}"'
+
+
+def codes(text, file_name=None):
+    return [f.code for f in check_card(text, file_name)]
+
+
+# --- the brief's exact cases -------------------------------------------------
+
+def test_valid_card_has_no_findings():
+    assert check_card(card(), "2026-06-30_share-purchase-agreement_th-91be07.md") == []
+
+def test_docs_left_a_value_unquoted():            # Review Focus 5
+    codes = [f.code for f in check_card(card().replace('status: "final"', "status: final"))]
+    assert codes == ["unquoted_value:status"]
+
+def test_docs_turned_a_list_inline():             # Review Focus 5
+    text = card().replace('parties:\n  - "Test Holding B.V."\n  - "Buyer Ltd"', 'parties: ["Test Holding B.V.", "Buyer Ltd"]')
+    assert [f.code for f in check_card(text)] == ["flow_list:parties"]
+
+def test_body_escaped_by_docs_still_passes():
+    assert check_card(card().replace("## Summary", "\\## Summary").replace("[p.1]", "\\[p.1\\]")) == []
+
+def test_year_only_date_and_its_file_name():
+    assert check_card(card(date="2019"), "2019-00-00_akte_th-91be07.md") == []
+
+def test_undated_document():
+    assert check_card(card(date="unknown"), "undated_brief_th-91be07.md") == []
+
+def test_missing_placeholder_has_no_files():
+    text = card(status="missing", id="th-x261215a", files="[]", date="unknown", title="unknown", language="unknown", filed="2026-12-15")
+    assert check_card(text, "2026-12-15_unreadable-scan_th-x261215a.md") == []
+
+def test_garbage_never_raises():
+    assert [f.code for f in check_card("\x00\x01 not a card")] == ["no_header"]
+
+
+# --- one test per rule row ---------------------------------------------------
+
+def test_bom():
+    assert codes("\ufeff" + card()) == ["bom"]
+
+def test_crlf():
+    assert codes(card().replace("\n", "\r\n")) == ["crlf"]
+
+def test_no_header_when_body_comes_first():
+    assert codes("# Title\n\n" + card()) == ["no_header"]
+
+def test_no_header_on_frontmatter():
+    text = card().replace("```yaml", "---", 1).replace("\n```\n", "\n---\n", 1)
+    assert codes(text) == ["no_header"]
+
+def test_bad_yaml_on_broken_yaml():
+    assert "bad_yaml" in codes(card().replace('type: "contract"', 'type: "contract'))
+
+def test_bad_yaml_when_not_a_mapping():
+    assert codes('```yaml\n- "a"\n```\n\n## Summary\n\n## History\n') == ["bad_yaml"]
+
+def test_bad_yaml_when_never_closed():
+    assert codes(card().replace("\n```\n", "\n", 1)) == ["bad_yaml"]
+
+def test_unquoted_nested_value_is_found():
+    found = check_card(card().replace('pages: "12"', "pages: 12"))
+    assert [f.code for f in found] == ["unquoted_value:files"]
+    assert "pages" in found[0].message
+
+def test_single_quotes_and_empty_values_count_as_unquoted():
+    text = card().replace('entity: "Test Holding B.V."', "entity: 'Test Holding B.V.'")
+    text = text.replace('filed_by: "keeper"', "filed_by:")
+    assert codes(text) == ["unquoted_value:entity", "unquoted_value:filed_by", "missing_field:filed_by"]
+
+def test_empty_flow_list_is_allowed():
+    assert codes(card(related="[]")) == []
+
+def test_flow_map_is_a_problem():
+    text = card().replace(
+        '  - role: "text"\n    path: "50-Contracts/_records/2026-06-30_share-purchase-agreement_th-91be07.text.md"\n    text_status: "text-layer"',
+        '  - {role: "text", path: "50-Contracts/_records/x.text.md", text_status: "text-layer"}',
+    )
+    assert codes(text) == ["flow_list:files"]
+
+def test_missing_required_field():
+    assert codes(card(original_held_by=None)) == ["missing_field:original_held_by"]
+
+def test_every_required_field_is_checked():
+    assert set(vocab.REQUIRED) <= {c.split(":", 1)[1] for c in codes("```yaml\nref: \"1\"\n```\n") if c.startswith("missing_field:")}
+
+def test_title_en_needed_for_other_languages():
+    assert codes(card(language="nl")) == ["missing_field:title_en"]
+    assert codes(card(language="nl", title_en="Share purchase agreement")) == []
+
+def test_text_file_needs_text_status():
+    assert codes(card().replace('\n    text_status: "text-layer"', "")) == ["missing_field:text_status"]
+
+@pytest.mark.parametrize("field", ["type", "status", "access"])
+def test_bad_value(field):
+    assert codes(card(**{field: "nonsense"})) == [f"bad_value:{field}"]
+
+def test_bad_file_role_and_text_status():
+    text = card().replace('role: "text"', 'role: "txt"').replace('"text-layer"', '"ocr"')
+    assert codes(text) == ["bad_value:role", "bad_value:text_status"]
+
+def test_unknown_retention_is_a_warning():
+    found = check_card(card(retention="deal-20y"))
+    assert [(f.level, f.code) for f in found] == [("warning", "unknown_retention")]
+
+@pytest.mark.parametrize("bad", ["TH-91be07", "th-91be0", "th91be07", "th-91BE07", "toolongpfx-91be07", "th-x26121a"])
+def test_bad_id(bad):
+    assert codes(card(id=bad)) == ["bad_id"]
+
+@pytest.mark.parametrize("good", ["th-91be07a", "a-0123456789abcdef", "th-x261215b"])
+def test_good_ids(good):
+    assert codes(card(id=good)) == []
+
+@pytest.mark.parametrize("field,value", [
+    ("date", "2026-02-30"), ("date", "2026-13"), ("date", "26-06-30"), ("date", "30-06-2026"),
+    ("status_as_of", "2026-12"), ("filed", "unknown"), ("filed", "2026-12-32"),
+])
+def test_bad_date(field, value):
+    assert codes(card(**{field: value})) == [f"bad_date:{field}"]
+
+def test_month_precision_date():
+    assert codes(card(date="2026-06"), "2026-06-00_spa_th-91be07.md") == []
+
+def test_files_on_missing():
+    assert codes(card(status="missing")) == ["files_on_missing"]
+
+def test_no_original_when_files_empty():
+    assert codes(card(files="[]")) == ["no_original"]
+
+@pytest.mark.parametrize("change", [
+    ('role: "original"', 'role: "source"'),
+    ('\n    format: "application/pdf"', ""),
+    ('\n    bytes: "48213"', ""),
+    (ORIGINAL_SHA, 'sha256: "91be07"'),
+])
+def test_no_original_when_original_incomplete(change):
+    assert codes(card().replace(*change)) == ["no_original"]
+
+@pytest.mark.parametrize("name", ["Summary", "History"])
+def test_missing_heading(name):
+    assert codes(card().replace(f"## {name}", f"### {name}")) == [f"missing_heading:{name}"]
+
+@pytest.mark.parametrize("name", [
+    "2026-06-30_share-purchase-agreement_th-91be07.pdf",
+    "2026-06-30_Share-Purchase_th-91be07.md",
+    "2026-06-30_share_purchase_th-91be07.md",
+    "30-06-2026_spa_th-91be07.md",
+    "2026-06-30_spa.md",
+    "2026-06-30__th-91be07.md",
+    "2026-06-30_" + "a" * 41 + "_th-91be07.md",
+])
+def test_bad_name(name):
+    assert codes(card(), name) == ["bad_name"]
+
+@pytest.mark.parametrize("name", [
+    "2026-06-30_spa_th-91be08.md",
+    "2026-06-00_spa_th-91be07.md",
+    "undated_spa_th-91be07.md",
+])
+def test_name_mismatch(name):
+    assert codes(card(), name) == ["name_mismatch"]
+
+def test_name_on_missing_card_uses_filed_date_not_undated():
+    text = card(status="missing", id="th-x261215a", files="[]", date="unknown", filed="2026-12-15")
+    assert codes(text, "undated_unreadable-scan_th-x261215a.md") == ["name_mismatch"]
+
+def test_name_not_checked_without_file_name():
+    assert codes(card(date="2019")) == []
+
+def test_too_big_is_a_warning():
+    found = check_card(card() + "\n" + "x" * vocab.CARD_WARN_BYTES)
+    assert [(f.level, f.code) for f in found] == [("warning", "too_big")]
+
+def test_findings_follow_table_order():
+    text = card(type="nonsense", id="bad", date="soon").replace("## History", "History")
+    assert codes(text) == ["bad_value:type", "bad_id", "bad_date:date", "missing_heading:History"]
+
+
+# --- parse_card, unescape, shapes -------------------------------------------
+
+def test_parse_card_returns_header_and_body():
+    c = parse_card(card())
+    assert isinstance(c, Card)
+    assert c.header["id"] == "th-91be07"
+    assert c.header["parties"] == ["Test Holding B.V.", "Buyer Ltd"]
+    assert c.header["files"][0]["pages"] == "12"
+    assert c.body.lstrip().startswith("# Share Purchase Agreement")
+
+def test_parse_card_keeps_unquoted_values_as_text():
+    assert parse_card(card().replace('date: "2026-06-30"', "date: 2026-06-30")).header["date"] == "2026-06-30"
+
+@pytest.mark.parametrize("text,code", [
+    ("no header here", "no_header"),
+    ("", "no_header"),
+    ("```yaml\nid: [\n```\n", "bad_yaml"),
+    ("```yaml\n\"just a string\"\n```\n", "bad_yaml"),
+])
+def test_parse_card_errors(text, code):
+    with pytest.raises(CardError) as err:
+        parse_card(text)
+    assert err.value.code == code
+    assert str(err.value)
+
+def test_unescape():
+    assert unescape(r"\[p.1\] a \| b 1\. \# \_x\_ \*y\*") == "[p.1] a | b 1. # _x_ *y*"
+    assert unescape(r"C:\path") == r"C:\path"
+
+def test_finding_is_frozen_and_messages_name_the_field():
+    f = check_card(card(type="nonsense"))[0]
+    assert isinstance(f, Finding) and f.level == "problem"
+    assert "type" in f.message and "contract" in f.message
+    with pytest.raises(Exception):
+        f.code = "x"
+
+def test_check_never_changes_input_and_never_raises_on_odd_input():
+    text = card()
+    check_card(text, NAME)
+    assert text == card()
+    for odd in ["```yaml\n", "```yaml\n```", "```yaml\n&a x: *a\n```\n", "```yaml\nid: !!binary x\n```\n",
+                "```yaml\n" + "[" * 5000 + "\n```\n", "```yaml\nfiles: \"x\"\nparties: {}\n```\n",
+                "```yaml\nfiles:\n  - \"x\"\n  - [1]\n```\n", "```yaml\nid: [\"a\"]\ndate: [\"b\"]\n```\n",
+                "```yaml\ntype: [\"a\"]\nretention: {a: \"b\"}\nfiles:\n  - role: [\"x\"]\n    text_status: {}\n```\n"]:
+        assert isinstance(check_card(odd, "x.md"), list)
+
+def test_vocab_values():
+    assert vocab.BASELINE == "casa-archive v1"
+    assert vocab.STATUSES == {"draft", "final", "superseded", "withdrawn", "missing"}
+    assert vocab.ROLES == {"original", "signed-copy", "source", "translation", "text", "attachment"}
+    assert vocab.ACCESS == {"normal", "restricted"}
+    assert vocab.TEXT_STATUSES == {"text-layer", "scan", "partial", "none"}
+    assert vocab.RETENTION == {"permanent", "entity-life", "admin-7y", "realestate-10y", "private-5y", "review"}
+    assert len(vocab.TYPES) == 24 and {"deed", "contract", "other", "registry-extract"} <= vocab.TYPES
