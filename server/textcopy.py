@@ -91,7 +91,7 @@ def render(tc: TextCopy) -> str:
     lines += ["```", ""]
     for page in tc.pages:
         lines += [_marker(page), ""]
-        body = _trim(page.body.split("\n"))
+        body = _trim(page.body.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
         if body:
             lines += [_escape_body_line(line) for line in body] + [""]
     return "\n".join(lines).rstrip("\n") + "\n"

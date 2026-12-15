@@ -145,3 +145,12 @@ def test_page_gap():
 def test_crlf_and_bom_are_read():
     out = "\ufeff" + render(tc(Page(1, "text", "a\nb"))).replace("\n", "\r\n")
     assert parse(out).pages[0].body == "a\nb"
+
+
+@pytest.mark.parametrize("body", ["a\r[p.2]\rb", "a\r\n[p.2]", "x\ry\r\nz"])
+def test_carriage_returns_in_a_body_read_back_as_newlines(body):
+    a = tc(Page(1, "text", body), Page(2, "text", "end"))
+    back = parse(render(a))
+    assert len(back.pages) == 2
+    assert back.pages[0].body == body.replace("\r\n", "\n").replace("\r", "\n")
+    assert back.pages[1].body == "end"
