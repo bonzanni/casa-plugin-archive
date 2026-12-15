@@ -132,3 +132,11 @@ def test_the_skill_declares_its_name_and_when_to_use_it():
 def test_the_changelog_lists_the_first_version():
     assert "v1 — 2026-12-15 — first version" in ref("changelog")
     assert vocab.BASELINE in ref("changelog")
+
+
+def test_readme_names_every_tool_and_the_limits():
+    readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
+    for tool in TOOLS:
+        assert f"`{tool}`" in readme, tool
+    for phrase in ("amd64", "AGPL-3.0-or-later", "not legal advice", "Google Drive plugin", "`edit`"):
+        assert phrase in readme, phrase
