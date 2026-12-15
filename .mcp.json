@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "archive": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/archive_server.py"],
+      "env": {
+        "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}/server/vendor"
+      }
+    }
+  }
+}

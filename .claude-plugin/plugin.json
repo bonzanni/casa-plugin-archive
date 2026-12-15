@@ -1,0 +1,31 @@
+{
+  "name": "archive",
+  "version": "0.1.0",
+  "description": "Keep document archives in chat: the assistant files each document with a record card and a page-marked text copy, keeps an INDEX.md, and checks the cards it writes.",
+  "author": {"name": "Nicola Bonzanni", "url": "https://github.com/bonzanni"},
+  "homepage": "https://github.com/bonzanni/casa-plugin-archive",
+  "repository": "https://github.com/bonzanni/casa-plugin-archive",
+  "license": "AGPL-3.0-or-later",
+  "keywords": ["casa", "archive", "pdf", "mcp"],
+  "casa": {
+    "provides_tools": [
+      "mcp__plugin_archive_archive__read_reference",
+      "mcp__plugin_archive_archive__pdf_to_text",
+      "mcp__plugin_archive_archive__page_image",
+      "mcp__plugin_archive_archive__set_page_text",
+      "mcp__plugin_archive_archive__check",
+      "mcp__plugin_archive_archive__index_row"
+    ],
+    "resultContract": {
+      "version": 1,
+      "tools": {
+        "read_reference": {"result": "safe"},
+        "pdf_to_text": {"result": "safe"},
+        "page_image": {"result": "safe"},
+        "set_page_text": {"result": "safe"},
+        "check": {"result": "safe"},
+        "index_row": {"result": "safe"}
+      }
+    }
+  }
+}
