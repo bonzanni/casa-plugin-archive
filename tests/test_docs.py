@@ -13,7 +13,7 @@ import references
 import textcopy
 import vocab
 from cards import check_card
-from fixtures import card
+from fixtures import SHA256, card, index_with
 from index import check_index
 
 _SKILL = Path(__file__).resolve().parent.parent / "skills" / "archive"
@@ -80,6 +80,38 @@ def test_the_worked_index_row_is_the_worked_cards_row():
 def test_the_worked_card_is_the_fixture_card_in_substance():
     # Same id, date, title, type, status, parties and original file name.
     assert index.index_row(fenced(ref("baseline-v1"), "card-example")) == index.index_row(card())
+
+def _levels(found):
+    return [(f.level, f.code) for f in found]
+
+def _one_edit(text: str, old_text: str, new_text: str) -> str:
+    """Drive's edit_text_file: old_text has to be in the file exactly once."""
+    assert text.count(old_text) == 1
+    return text.replace(old_text, new_text)
+
+def test_a_filing_is_one_index_edit_and_leaves_no_problem():      # ruling R10
+    # As the baseline says: the new row goes after the table's last row, the
+    # generated line is left for tidy-up, and check only warns about the count.
+    worked = fenced(ref("baseline-v1"), "index-example")
+    last = index.index_row(fenced(ref("baseline-v1"), "card-example"))
+    new = index.index_row(card(id="th-77d210", date="2026-09-01", title="Amendment agreement"))
+    assert _levels(check_index(_one_edit(worked, last, last + "\n" + new))) == [("warning", "count_mismatch")]
+    separator = "|---|---|---|---|---|---|---|"
+    assert _levels(check_index(_one_edit(index_with(rows=0), separator, separator + "\n" + new))) == [
+        ("warning", "count_mismatch")]
+
+def test_a_legacy_dump_listed_as_migrate_legacy_says_passes_the_check():
+    # A spreadsheet original and its legacy text dump: no page-marked text on either entry.
+    files = ('\n  - role: "original"'
+             '\n    path: "10-Corporate/2026-01-15_cap-table_th-91be07.xlsx"'
+             '\n    format: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'
+             '\n    bytes: "20480"'
+             f'\n    sha256: "{SHA256}"'
+             '\n    text_status: "none"'
+             '\n  - role: "text"'
+             '\n    path: "10-Corporate/_records/2026-01-15_cap-table_th-91be07.text.md"'
+             '\n    text_status: "none"')
+    assert check_card(card(date="2026-01-15", files=files), "2026-01-15_cap-table_th-91be07.md") == []
 
 def test_baseline_states_the_names_and_limits_the_code_enforces():
     text = ref("baseline-v1")

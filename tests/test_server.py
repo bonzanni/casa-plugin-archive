@@ -230,6 +230,11 @@ def test_check_refusal_is_one_sentence():
     one_sentence(str(e.value))
 
 
+def test_check_reports_a_stale_index_count_as_a_warning():      # ruling R10
+    r = json.loads(check(index_with(rows=3).replace("3 records", "2 records")))
+    assert r["problems"] == [] and [w["code"] for w in r["warnings"]] == ["count_mismatch"]
+
+
 def test_index_row_of_a_broken_card_is_one_sentence():
     with pytest.raises(ToolError) as e:
         index_row("not a card")

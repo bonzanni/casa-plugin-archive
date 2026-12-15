@@ -85,9 +85,18 @@ def test_duplicate_id_reported_once():
     lines[8] = lines[8].replace("th-000003", "th-000001")
     assert codes("\n".join(lines)) == ["duplicate_id:th-000001"]
 
-def test_count_mismatch():
-    text = index_with(rows=3).replace("3 records", "4 records")
-    assert codes(text) == ["count_mismatch"]
+def test_a_stale_count_is_a_warning_not_a_problem():      # ruling R10
+    # A filing adds a row in one edit; the generated line is refreshed at tidy-up.
+    text = index_with(rows=3).replace("3 records", "2 records")
+    found = check_index(text)
+    assert [(f.level, f.code) for f in found] == [("warning", "count_mismatch")]
+    assert "tidy-up" in found[0].message and "2" in found[0].message and "3" in found[0].message
+
+def test_a_stale_count_does_not_hide_a_problem():
+    lines = index_with(rows=3).replace("3 records", "2 records").split("\n")
+    lines[8] = lines[8].replace("th-000003", "th-000001")
+    assert [(f.level, f.code) for f in check_index("\n".join(lines))] == [
+        ("problem", "duplicate_id:th-000001"), ("warning", "count_mismatch")]
 
 def test_see_also_rows_count_for_caps_not_for_ids_or_n():
     base = index_with(rows=150).rstrip("\n")

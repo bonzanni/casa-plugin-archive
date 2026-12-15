@@ -13,7 +13,7 @@ As of <YYYY-MM-DD>. This folder is the document archive of <owner>. It holds <wh
 | `00-Notes` | <name> | Summaries the assistant wrote from the documents; each says which documents it rests on |
 | `_inbox` | | New documents waiting to be filed |
 
-Each folder has an `INDEX.md`: a table of its documents, oldest first. Open it to see what is there.
+Each folder has an `INDEX.md`: a table of its documents. Open it to see what is there.
 
 ## Finding a document
 

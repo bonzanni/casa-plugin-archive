@@ -31,7 +31,7 @@ A card and a text copy sit in the `_records/` folder beside their original, so a
 |---|---|---|---|
 | `README.md` | the keeper, for people; dated | Start here: what the archive is, its sections, where paper originals are, whom to contact, how to add a document. Never holds a password | 120 lines |
 | `GUIDE.md` | the keeper; every change is proposed to the operator first | The archive's rules: baseline version (line 3), keeper, id prefix, owner, sections, local types, fields and retention, each deviation with its reason | 150 lines |
-| `INDEX.md` | the keeper | A map, not a record list: one row per section (what it holds, how many records, newest date), per matter (status, dates) and per note | 60 rows |
+| `INDEX.md` | the keeper, when a section, matter or note is added | A map that routes to the sections and nothing more: one row per section, per matter and per note, saying what each holds. No counts and no dates, which would be out of date after every filing | 60 rows |
 | `_archive/baseline-v1.md` | copied once, when the archive adopts v1 | This text, word for word | none |
 | `_archive/log/YYYY-MM.md` | the keeper | The month's log, one line per event | 16 KB a part |
 
@@ -62,7 +62,7 @@ One card per logical document: the signed PDF, its Word source and its text copy
 | `replaces`, `replaced_by`, `related` | optional | lists of ids | Relations by id, never by path, because paths change |
 | `part_of` | optional | id | The record this one is a part of |
 | `ref` | optional | text | A number people use for it (a data-room or file number); may change |
-| `filed`, `filed_by` | yes | `YYYY-MM-DD`; agent name | When it was filed and which agent filed it (your own name) |
+| `filed`, `filed_by` | yes | `YYYY-MM-DD`; agent name | When it was filed and which agent filed it: your own name. The examples in this file write `keeper` where an agent's name goes, here and in History and log lines |
 | `files` | yes | block list; `[]` on a `missing` card | One entry per file: `role`, `path` from the archive root, `format` (MIME type), `pages`, `bytes`, `sha256`. Unless the status is `missing`, one entry has role `original` with `path`, `format`, `bytes` and the full 64-character `sha256`. A `text` entry has `path` and `text_status` |
 | local fields | as the GUIDE says | text | For example `notice_period`, `governing_law`, `tax_year` |
 
@@ -71,7 +71,7 @@ One card per logical document: the signed PDF, its Word source and its text copy
 | `type` | `deed` (notariële akte), `articles` (statuten), `register` (register, such as an aandeelhoudersregister), `registry-extract` (uittreksel), `resolution` (besluit), `minutes` (notulen), `annual-accounts` (jaarrekening), `filing-receipt` (deponerings- of indieningsbewijs), `tax-return` (aangifte), `tax-assessment` (aanslag), `contract` (overeenkomst), `amendment` (wijziging, allonge), `power-of-attorney` (volmacht), `will` (testament), `marital-agreement` (huwelijkse voorwaarden), `civil-record` (akte burgerlijke stand, identity document), `policy` (polis), `statement` (afschrift, overzicht), `invoice` (factuur), `correspondence` (brief, e-mail), `advice` (advice received), `report` (rapport, taxatie), `decision` (beschikking, vonnis), `other` |
 | `status` | `draft`, `final`, `superseded` (a later document replaced it: fill `replaced_by`), `withdrawn`, `missing` (the archive expects this document and does not hold it as a file) |
 | `files.role` | `original`, `signed-copy`, `source` (the editable file a PDF was made from), `translation`, `text` (the text copy), `attachment` |
-| `text_status` | `text-layer`, `scan`, `partial` (see "The text copy"); `none` on the entry of a file that has no text copy |
+| `text_status` | `text-layer`, `scan`, `partial`: the three states of a page-marked text copy (see "The text copy"). `none`: there is no page-marked text, so nothing can be cited by page |
 | `retention` | `permanent` (deeds, wills, marital agreements), `entity-life` (articles, registers, resolutions: as long as the company exists), `admin-7y` (business administration: seven years after it stops being current), `realestate-10y` (real-estate records: ten years), `private-5y` (a person's papers: five years, a habit and not a duty), `review` (not decided yet). A filing aid, not legal advice |
 | History and log verbs | `file`, `edit`, `supersede`, `move`, `rename`, `text`, `trash`, `restore`, `lint`, `migrate`, `guide` |
 
@@ -135,7 +135,7 @@ Section folders are `NN-Name-With-Hyphens`; year folders are four digits. A name
 
 ## The text copy
 
-Every PDF gets a text copy: its full text in its own language, never translated or summarised. It is what makes a clause citable by page, and the only way to read a PDF past page 80, where Google's own reading stops. `pdf_to_text` makes it and `set_page_text` changes it; nobody edits one by hand. Other kinds of file (Word, spreadsheets, photos) get no text copy in v1: their entry in the card carries `text_status: "none"`.
+Every PDF gets a text copy: its full text in its own language, never translated or summarised. It is what makes a clause citable by page, and the only way to read a PDF past page 80, where Google's own reading stops. `pdf_to_text` makes it and `set_page_text` changes it; nobody edits one by hand. Other kinds of file (Word, spreadsheets, photos) get no text copy in v1: their entry in the card carries `text_status: "none"`. A text dump inherited from a legacy archive is not a text copy either: it has no page marks, and is listed with `text_status: "none"` too (`migrate-legacy` says when one is kept).
 
 It opens with a fenced `yaml` header (`id`, `source` (the original's path), `source_sha256`, `total_pages`, `text_status`, `converter`, `made`). Then, for each page, a marker line, a blank line and the page's text. A page is in one of three states:
 
@@ -147,11 +147,13 @@ It opens with a fenced `yaml` header (`id`, `source` (the original's path), `sou
 
 ## Indexes
 
-A section's `INDEX.md` is a view of its cards: there to route a reader to the right card, and rebuilt from the cards whenever the two differ. Its first line is a title, `# <folder name>`, with the section's name in the owner's language after a `·` where the GUIDE gives one. Then the line `Generated from _records/ · as of YYYY-MM-DD · N records · baseline v1`, where N is the number of table rows. Then the table, opened by exactly this header row:
+A section's `INDEX.md` is a view of its cards: there to route a reader to the right card, and rebuilt from the cards whenever the two differ. Its first line is a title, `# <folder name>`, with the section's name in the owner's language after a `·` where the GUIDE gives one. Then the line `Generated from _records/ · as of YYYY-MM-DD · N records · baseline v1`: the day the index was last rebuilt from its cards, at tidy-up, and the number of rows it then had. Then the table, opened by exactly this header row:
 
 `| ID | Date | Title | Type | Status | Parties | File |`
 
-A long section may put a `## <year>` heading above a table per year, each with the same header row. Every row comes from `index_row`, never from hand, so a row always says what its card says: the title with `title_en` in brackets, the parties joined by `; `, the original's file name, and for a `missing` record `missing: ` and where the original is. Rows are in date order, oldest first. A see-also entry is a plain line outside the table that starts `→ <id>`, for a record whose home is another section.
+A long section may put a `## <year>` heading above a table per year, each with the same header row. Every row comes from `index_row`, never from hand, so a row always says what its card says: the title with `title_en` in brackets, the parties joined by `; `, the original's file name, and for a `missing` record `missing: ` and where the original is. A see-also entry is a plain line outside the table that starts `→ <id>`, for a record whose home is another section.
+
+A filing costs one edit: the new row goes directly after the table's last row (`edit_text_file` with `old_text` that row and `new_text` that row, a line break and the new row; in a table with no rows yet, do the same with the separator line under the header, `|---|---|…|`; a new year's heading and table go after the file's last row in the same way). It touches nothing else. Tidy-up puts the rows in date order, oldest first, and brings the generated line up to date, so between tidy-ups N may be lower than the number of rows.
 
 An index holds at most 150 rows (see-also lines included) and 20,000 bytes. Drive returns a text file in parts of about 23 KB and gives no etag for a file read in parts, so below this size every index is read whole, with the etag a safe edit needs. A section that would pass either limit splits into year folders, each with its own `_records/` and `INDEX.md`, and the section's index then only points to them.
 
@@ -187,13 +189,12 @@ The keeper's upkeep, kept to facts that can be looked up. List, then finish or r
 - unfinished filings: an original in a section with no card;
 - orphans: a card or text copy whose original is not there (search for the id in file names before you call it lost);
 - two records with one id, or two cards with the same original `sha256`;
-- originals that are not locked;
-- anything left in `_inbox/`;
+- originals that are not locked, and anything left in `_inbox/`;
 - cards or indexes on which `check` reports a problem;
-- index rows that differ from `index_row` of their card: rewrite the row, and correct N and the date in the generated line.
+- indexes: rows that differ from `index_row` of their card, rows out of date order, and a generated line that is out of date. Rebuild them; one `edit_text_file` call can replace everything from the generated line to the last row.
 
 When the operator asks for it, also download each original and compare its hash with the card. Matters of judgement (a stale note, two documents that seem to contradict each other) are reported, not rewritten. One `lint` line in the log says what was found.
 
 ## What `check` reports
 
-`check` looks at mechanical facts only and never changes anything. **A card**, given with its file name: the encoding and line ends; the header parses, every value is double-quoted and every non-empty list is in block style; the fields marked "yes" are present, with `title_en` unless the language is `en` or `unknown`, and `text_status` on a `text` entry; `type`, `status`, `access`, `role` and `text_status` hold vocabulary values; the id is well formed and the dates are real; a `missing` card has `files: []` and any other card a complete `original` entry; the `## Summary` and `## History` headings are there; the file name is `<date>_<slug>_<id>.md` and agrees with the header's id and date. Two findings are warnings, not problems: a retention class outside the baseline, and a card above 4,096 bytes. **A section `INDEX.md`**: the title line, the generated line, the header row, seven cells in every row, no id twice, N equal to the number of rows, and the two limits. The root `INDEX.md` is a map, and `check` does not fit it. Whether a title, date, type or summary is right is yours to judge.
+`check` looks at mechanical facts only and never changes anything. **A card**, given with its file name: the encoding and line ends; the header parses, every value is double-quoted and every non-empty list is in block style; the fields marked "yes" are present, with `title_en` unless the language is `en` or `unknown`, and `text_status` on a `text` entry; `type`, `status`, `access`, `role` and `text_status` hold vocabulary values; the id is well formed, and `date`, `status_as_of` and `filed` are real dates; a `missing` card has `files: []` and any other card a complete `original` entry; the `## Summary` and `## History` headings are there; the file name is `<date>_<slug>_<id>.md` and agrees with the header's id and date. Two findings on a card are warnings, not problems: a retention class outside the baseline, and a size above 4,096 bytes. **A section `INDEX.md`**: the title line, the generated line, the header row, seven cells in every row, no id twice, and the two limits; an N that differs from the number of rows is a warning, since tidy-up refreshes it. The root `INDEX.md` is a map, and `check` does not fit it. Whether a title, date, type or summary is right is yours to judge.

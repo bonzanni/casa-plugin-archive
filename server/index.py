@@ -2,8 +2,9 @@
 
 ``index_row`` renders one record card as one INDEX.md row, the same way
 every time. ``check_index`` reports the mechanical limits of an INDEX.md
-text. Neither rewrites anything or judges meaning: a row says what the card
-says.
+text; everything it finds is a problem except a stale record count, which is
+a warning. Neither rewrites anything or judges meaning: a row says what the
+card says.
 """
 
 from __future__ import annotations
@@ -82,7 +83,7 @@ def _is_separator(line: str) -> bool:
 
 
 def check_index(text: str) -> list[Finding]:
-    """Mechanical problems of an INDEX.md text, in a stable order."""
+    """Mechanical problems and warnings of an INDEX.md text, in a stable order."""
     if isinstance(text, (bytes, bytearray)):
         text = bytes(text).decode("utf-8", errors="replace")
     text = unescape(text)
@@ -135,8 +136,11 @@ def check_index(text: str) -> list[Finding]:
                for id_, n in ids.items() if n > 1)
 
     if stated is not None and stated != records:
-        out.append(problem("count_mismatch",
-                           f"the generated line says {stated} records but the table has {records}"))
+        # A filing adds one row in one edit; the generated line is brought up
+        # to date when the rows are rebuilt, so a stale count is no problem.
+        out.append(Finding("warning", "count_mismatch",
+                           f"the generated line says {stated} records but the table has {records}; "
+                           "the count is refreshed at tidy-up"))
     if records + see_also > vocab.INDEX_MAX_ROWS:
         out.append(problem("too_many_rows",
                            f"{records + see_also} rows; at most {vocab.INDEX_MAX_ROWS}: split the section"))
