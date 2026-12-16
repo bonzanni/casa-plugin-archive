@@ -12,12 +12,13 @@ The state of a page, decided in ``_state`` and nowhere else:
 * otherwise ``text``.
 
 ``look_at`` is a wider hint than the state: every ``unreadable`` and ``scan``
-page, and also a ``text`` page that carries a sizeable image or a form field,
-or that MuPDF could not read cleanly.
+page, and also a ``text`` page that carries a sizeable image, a form field or
+an annotation (a pen mark, a highlight, a note), that is rotated, or that MuPDF
+could not read cleanly. None of these changes the page's state.
 
 The text of a page is sorted by position only when the page is not rotated:
 the sort goes by the page as it lies before any rotation, so a rotated page
-keeps the order the PDF itself gives its text.
+keeps the order the PDF itself gives its text, without the sort's layout.
 """
 
 from __future__ import annotations
@@ -160,15 +161,17 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
             pymupdf.TOOLS.mupdf_warnings()  # read and so emptied: what is read below is about this page
             page = doc[index]
             number = index + 1
-            text = page.get_text(sort=page.rotation == 0).strip()  # a rotated page keeps the PDF's own order
+            turned = page.rotation != 0  # its text keeps the PDF's own order, without layout: worth a look
+            text = page.get_text(sort=not turned).strip()
             image_share = _image_share(page)
             widgets = list(page.widgets())  # any form field makes the page worth a look
+            marked = any(page.annots())  # so does anything added to the page; links and form fields are not among them
             # MuPDF's own words about reading the page; never shown, only counted.
             # Read before the trace below, which can warn about a sound page's fonts.
             complaints = pymupdf.TOOLS.mupdf_warnings()
             state = _state(text, _invisible_share(page), image_share)
             body = "\n\n".join(part for part in (text, _form_text(widgets)) if part)
-            if state != "text" or image_share > LOOK_SHARE or widgets or complaints:
+            if state != "text" or image_share > LOOK_SHARE or widgets or marked or turned or complaints:
                 look_at.append(number)
             pages.append(Page(number, state, body))  # no printed page label in v1: the page number is the citation
     finally:

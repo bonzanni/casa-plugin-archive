@@ -167,7 +167,7 @@ def _lines(matrix, x, y, dx, dy):
 
 def _body(pdf):
     c = _convert(pdf)
-    assert _states(c) == ["text"] and c.look_at == []
+    assert _states(c) == ["text"]
     return c.text_copy.pages[0].body
 
 
@@ -201,6 +201,53 @@ def test_a_page_with_a_sizeable_image_is_worth_a_look_and_stays_text(share, look
     assert LOOK_SHARE == 0.1
     c = _convert(images_pdf([(0, 0, 1, share)]))        # a pasted scan, or a logo
     assert _states(c) == ["text"] and c.look_at == ([1] if looked else [])
+
+
+# A printed form: a question and two drawn boxes, no form field.
+_PRINTED_FORM = (_text("Renew the lease?", y=700) + "BT /F 12 Tf 60 650 Td (Yes) Tj ET BT /F 12 Tf 160 650 Td (No) Tj ET "
+                 "20 640 30 30 re S 120 640 30 30 re S ")
+_HIGHLIGHT = ("<< /Type /Annot /Subtype /Highlight /Rect [20 696 120 712] /F 4 /C [1 1 0] "
+              "/QuadPoints [20 712 120 712 20 696 120 696] >>")
+_NOTE = "<< /Type /Annot /Subtype /FreeText /Rect [200 600 400 630] /F 4 /Contents (agreed, JB) /DA (/Helv 12 Tf 0 g) >>"
+_LINK = ("<< /Type /Annot /Subtype /Link /Rect [20 696 120 712] /Border [0 0 0] "
+         "/A << /S /URI /URI (https://example.org/) >> >>")
+
+
+def _pen_cross(x):
+    """A cross drawn with a viewer's pen in the box at x: an ink annotation."""
+    return (f"<< /Type /Annot /Subtype /Ink /Rect [{x} 640 {x + 30} 670] /F 4 /C [0 0 1] /Border [0 0 2] "
+            f"/InkList [[{x} 640 {x + 30} 670] [{x} 670 {x + 30} 640]] >>")
+
+
+def test_a_pen_mark_on_a_printed_form_is_not_in_the_text_and_its_page_is_worth_a_look():
+    unmarked, yes, no = (raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=mark) for mark in ("", _pen_cross(20), _pen_cross(120)))
+    assert len({render_page(pdf, 1) for pdf in (unmarked, yes, no)}) == 3   # three different pages to the eye,
+    copies = [_convert(pdf) for pdf in (unmarked, yes, no)]
+    assert len({c.text_copy.pages[0].body for c in copies}) == 1            # one and the same text
+    assert [c.look_at for c in copies] == [[], [1], [1]]
+    assert all(_states(c) == ["text"] for c in copies)
+
+
+@pytest.mark.parametrize("annot, looked", [(_HIGHLIGHT, True), (_NOTE, True), (_LINK, False)],
+                         ids=["highlight", "note", "link"])
+def test_a_page_with_any_annotation_is_worth_a_look_and_a_link_is_not_one(annot, looked):
+    pdf = raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=annot)
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:                  # MuPDF reads the dictionary as that kind
+        assert bool(doc[0].get_links()) is not looked
+    c = _convert(pdf)
+    assert _states(c) == ["text"] and c.look_at == ([1] if looked else [])
+
+
+@pytest.mark.parametrize("rotate, looked", [(0, False), (90, True), (180, True), (270, True)])
+def test_a_turned_page_with_text_is_worth_a_look_and_stays_text(rotate, looked):
+    # Its text keeps the PDF's own order and has no layout, so a table on it can read wrongly.
+    c = _convert(raw_pdf([(600, 800, rotate, _lines("1 0 0 1", 20, 700, 0, -20))]))
+    assert _states(c) == ["text"] and c.look_at == ([1] if looked else [])
+
+
+def test_a_turned_page_without_text_is_listed_for_its_state():
+    c = _convert(raw_pdf([(600, 800, 90, "")]))
+    assert _states(c) == ["unreadable"] and c.look_at == [1]
 
 
 def _damaged_then_sound() -> bytes:

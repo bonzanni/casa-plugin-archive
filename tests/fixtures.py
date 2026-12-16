@@ -194,7 +194,8 @@ def form_pdf(values: dict[str, str | bool]) -> bytes:
     return _doc_bytes(doc)
 
 
-def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: str = "", page: str = "") -> bytes:
+def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: str = "", page: str = "",
+            annot: str = "") -> bytes:
     """A PDF written by hand, object by object: no PyMuPDF call builds it, so it
     does not share a blind spot with the converter.
 
@@ -202,7 +203,8 @@ def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: s
     use the font ``/F`` (Helvetica) and the image ``/I`` (2 x 2 grey pixels,
     drawn into the unit square). ``catalog`` is extra catalog entries, such as
     ``/PageLabels``; ``widget`` is one form-field dictionary, put on every page;
-    ``page`` is extra entries for every page, such as ``/UserUnit 4``.
+    ``page`` is extra entries for every page, such as ``/UserUnit 4``; ``annot`` is
+    one annotation dictionary that is not a form field, put on every page.
     """
     def stream(data: str, entries: str = "") -> str:
         return f"<< {entries} /Length {len(data)} >>\nstream\n{data}\nendstream"
@@ -215,12 +217,12 @@ def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: s
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
         stream("00FF00FF>", "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray "
                             "/BitsPerComponent 8 /Filter /ASCIIHexDecode"),
-        widget or "null",
+        widget or annot or "null",
     ]
     for i, (width, height, rotate, content) in enumerate(pages):
         objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotate} "
                        f"/Resources << /Font << /F 3 0 R >> /XObject << /I 4 0 R >> >> "
-                       f"/Contents {7 + 2 * i} 0 R{' /Annots [5 0 R]' if widget else ''} {page} >>")
+                       f"/Contents {7 + 2 * i} 0 R{' /Annots [5 0 R]' if widget or annot else ''} {page} >>")
         objects.append(stream(content))
     out, offsets = "%PDF-1.7\n", []
     for n, body in enumerate(objects, start=1):
