@@ -15,7 +15,6 @@ import vocab
 from cards import CardError, Finding, base_name, check_card, parse_card, unescape
 
 HEADER_ROW = "| ID | Date | Title | Type | Status | Parties | File |"
-SEPARATOR_ROW = "|---|---|---|---|---|---|---|"
 
 _COLUMNS = 7
 _GENERATED = re.compile(
@@ -67,9 +66,9 @@ def index_row(card_text: str) -> str:
 
 
 def _cells(line: str) -> list[str] | None:
-    """Cells of a table row, or None when the row is not closed by a pipe."""
+    """Cells of a table line, or None when it does not start and end with a pipe."""
     stripped = line.strip()
-    if len(stripped) < 2 or not stripped.endswith("|"):
+    if len(stripped) < 2 or not (stripped.startswith("|") and stripped.endswith("|")):
         return None
     return [c.strip() for c in stripped[1:-1].split("|")]
 
@@ -105,36 +104,37 @@ def check_index(text: str) -> list[Finding]:
         out.append(problem("no_generated_line",
                            "missing the line \"Generated from _records/ · as of YYYY-MM-DD · N records · baseline v1\""))
 
-    headers = [n for n, l in enumerate(lines) if l.strip() == HEADER_ROW]
-    if not headers:
+    if not any(l.strip() == HEADER_ROW for l in lines):
         out.append(problem("no_header_row", f"missing the table header row: {HEADER_ROW}"))
-    for n in headers:
-        # Without its separator line of seven cells Markdown shows no table at all.
-        under = lines[n + 1] if n + 1 < len(lines) else ""
-        if not (_is_separator(under) and len(_cells(under)) == _COLUMNS):
-            out.append(problem("no_header_row", f"line {n + 1}: directly under the header row there must be "
-                                                f"the separator line {SEPARATOR_ROW}"))
 
-    records = 0
-    see_also = 0
+    # The records table is one block: header row, separator line, rows, with nothing between.
+    records = see_also = 0
     ids: dict[str, int] = {}
-    broken: list[Finding] = []
-    for number, line in enumerate(lines, start=1):
-        if line.startswith(_SEE_ALSO):
-            see_also += 1
-            continue
-        if not line.lstrip().startswith("|"):
-            continue
-        if line.strip() == HEADER_ROW or _is_separator(line):
-            continue
-        records += 1
-        cells = _cells(line)
-        if cells is None or len(cells) != _COLUMNS:
-            broken.append(problem(f"broken_row:{number}",
-                                  f"line {number}: a row needs exactly {_COLUMNS} cells"))
-            continue
-        ids[cells[0]] = ids.get(cells[0], 0) + 1
-    out.extend(broken)
+    in_table = False
+    numbered = iter(enumerate(lines, start=1))
+    for number, line in numbered:
+        if line.strip() == HEADER_ROW:
+            under = lines[number] if number < len(lines) else ""
+            if not (_is_separator(under) and len(_cells(under)) == _COLUMNS):
+                out.append(problem("no_header_row", f"line {number}: directly under the header row there must be "
+                                                    "the separator line |---|---|---|---|---|---|---|"))
+            if _is_separator(under):
+                next(numbered)  # of any width, it is this header's separator and no row
+            in_table = True
+        elif not line.lstrip().startswith("|"):
+            in_table = False
+            see_also += line.startswith(_SEE_ALSO)
+        else:
+            records += not _is_separator(line)  # a stray separator line is no record
+            cells = _cells(line)
+            if in_table and cells is not None and len(cells) == _COLUMNS:
+                ids[cells[0]] = ids.get(cells[0], 0) + 1
+            else:
+                what = (f"a row starts and ends with | and has exactly {_COLUMNS} cells" if in_table else
+                        "this row stands outside the table: no blank line and no other line may come between "
+                        "the header row, its separator line and the rows")
+                out.append(problem(f"broken_row:{number}", f"line {number}: {what}"))
+                in_table = True  # a run of parted rows is one finding
 
     out.extend(problem(f"duplicate_id:{id_}", f"the id {id_} appears in {n} rows")
                for id_, n in ids.items() if n > 1)
@@ -147,7 +147,7 @@ def check_index(text: str) -> list[Finding]:
                            "the count is refreshed at tidy-up"))
     if records + see_also > vocab.INDEX_MAX_ROWS:
         out.append(problem("too_many_rows",
-                           f"{records + see_also} rows; at most {vocab.INDEX_MAX_ROWS}: split the section"))
+                           f"{records + see_also} rows; at most {vocab.INDEX_MAX_ROWS}: split the section in two (baseline-v1, Indexes)"))
     if size > vocab.INDEX_MAX_BYTES:
-        out.append(problem("too_big", f"{size} bytes; at most {vocab.INDEX_MAX_BYTES}"))
+        out.append(problem("too_big", f"{size} bytes; at most {vocab.INDEX_MAX_BYTES}: split the section in two (baseline-v1, Indexes)"))
     return out

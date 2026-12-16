@@ -93,8 +93,41 @@ def test_the_header_row_needs_its_separator_line_directly_under_it(change):
     text = index_with(rows=3)
     assert text.count(change[0]) == 1
     found = check_index(text.replace(*change))
-    assert [(f.level, f.code) for f in found] == [("problem", "no_header_row")]
+    # With a blank line in between, what follows it stands outside the table as well.
+    assert [(f.level, f.code) for f in found] == [("problem", "no_header_row")] + (
+        [("problem", "broken_row:7")] if change[1].endswith("\n\n") else [])
     assert "separator" in found[0].message and SEPARATOR in found[0].message and "line 5" in found[0].message
+
+
+# --- the records table is one block: header, separator, rows, nothing between ---
+
+def test_a_separator_whose_first_pipe_was_mistyped_is_no_separator():
+    # "l---|---|..." where the first "|" belongs: Markdown shows no table at all.
+    found = check_index(index_with(rows=3).replace(SEPARATOR, "l" + SEPARATOR[1:]))
+    assert [f.code for f in found] == ["no_header_row", "broken_row:7"] and {f.level for f in found} == {"problem"}
+
+
+def test_rows_parted_from_their_table_by_a_blank_line_are_reported_once():
+    found = check_index(index_with(rows=3).replace(SEPARATOR + "\n", SEPARATOR + "\n\n"))
+    assert [(f.level, f.code) for f in found] == [("problem", "broken_row:8")]
+    assert "blank line" in found[0].message and "line 8" in found[0].message
+    lines = index_with(rows=4).split("\n")
+    lines.insert(8, "")                                   # between the second and the third row
+    assert [f.code for f in check_index("\n".join(lines))] == ["broken_row:10"]
+
+
+@pytest.mark.parametrize("row", ["| th-000002 | 2026-06-30 | Agreement 2 | contract | final | Test Holding B.V. | agreement-2.pdf",
+                                 "| th-000002 | 2026-06-30 | Agreement 2 | contract | final | Test Holding B.V. | agreement-2.pdf | x"])
+def test_a_row_ends_with_a_pipe(row):
+    lines = index_with(rows=3).split("\n")
+    lines[7] = row
+    assert [f.code for f in check_index("\n".join(lines))] == ["broken_row:8"]
+
+
+def test_an_index_as_google_docs_saves_it_is_one_table():
+    text = index_with(rows=3).replace(SEPARATOR, "| :---- | :---- | :---- | :---- | :---- | :---- | :---- |")
+    text = text.replace("# 50", "\\# 50", 1).replace("_records/", "\\_records/", 1).replace("|", "\\|")
+    assert "\\| th-000001 \\|" in text and codes(text) == []
 
 
 @pytest.mark.parametrize("separator", ["| --- | --- | --- | --- | --- | --- | --- |", "|:---|:---|:---|:--:|---:|---|---|",
