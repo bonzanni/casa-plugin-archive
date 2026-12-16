@@ -568,6 +568,22 @@ def test_the_upgrade_agreement_covers_what_the_page_review_finds():
 def test_the_conversion_tool_explains_hidden_text_without_a_picture():
     doc = " ".join(archive_server.pdf_to_text.__doc__.split())
     assert "some of its text is hidden (drawn invisibly, with or without a picture on the page)" in doc
-    assert "most of it lies under a picture drawn over it" in doc
+    assert "at least half of it lies under a picture drawn after it" in doc
     assert "any hidden glyph, with or without a picture on the page" in ref("baseline-v1")
     assert "stored with a picture of the page" not in ref("baseline-v1") + ref("changelog")
+
+
+def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
+    # One fact, said in five places for five readers: hidden text (with or without a picture), or at
+    # least half of the text under a picture. No place says "most", and none ties it to a picture alone.
+    places = {
+        "tool": " ".join(archive_server.pdf_to_text.__doc__.split()),
+        "skill": read("SKILL.md"),
+        "baseline": ref("baseline-v1"),
+        "changelog": ref("changelog"),
+        "readme": (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8"),
+    }
+    for name, text in places.items():
+        assert "at least half" in text and "hidden" in text, name
+        for wrong in ("most of its text", "most of it lies", "stored with a picture", "stored with the picture"):
+            assert wrong not in text, (name, wrong)
