@@ -7,6 +7,7 @@ import pymupdf
 import pytest
 
 import fixtures
+import pdf_text
 from fixtures import empty_pdf, encrypted_pdf, form_pdf, images_pdf, raw_pdf, scan_pdf, text_pdf
 from pdf_text import FEW_CHARS, IMAGE_SHARE, LOOK_SHARE, UNDER_SHARE, PdfError, _image_share, convert, render_page
 from textcopy import parse, render
@@ -311,6 +312,119 @@ def test_a_page_with_a_sizeable_image_is_worth_a_look_and_stays_text(share, look
     assert LOOK_SHARE == 0.1
     c = _convert(images_pdf([(0, 0, 1, share)]))        # a pasted scan, or a logo
     assert _states(c) == ["text"] and c.look_at == ([1] if looked else [])
+    assert c.small_images == ([] if looked else [1])
+
+
+# --- why a page is on look_at, and the pages with only small images ----------
+
+_REASONS = [
+    "not read yet: read it from the image",
+    "an image is drawn over part of the text: go by the image",
+    "the text reads oddly",
+    "an image over part of the page may hold words the text lacks",
+    "form fields: a choice may show only on the page",
+    "a mark or note was added to the page",
+    "stored rotated: a table may read out of order",
+    "the PDF library could not read it cleanly",
+]
+
+
+def _why(c):
+    return {w["reason"]: w["pages"] for w in c.why}
+
+
+def test_the_reasons_are_eight_fixed_sentences_in_a_fixed_order():
+    assert list(pdf_text.REASONS) == _REASONS
+
+
+def test_each_page_is_listed_under_every_reason_that_applies_in_the_fixed_order():
+    glued = "".join(fixtures.line("x" * 60, 700 - 14 * n, size=6) for n in range(4))   # 243 characters, 3 line breaks
+    pdf = raw_pdf([
+        (600, 800, 0, fixtures.full_picture()),                                         # 1: an image and nothing else
+        (600, 800, 0, fixtures.clauses(4) + fixtures.clauses(2, top=200, first=20)
+         + fixtures.picture(0, 0, 600, 240)),                                           # 2: a third of its glyphs under a picture
+        (600, 800, 0, glued),                                                           # 3: no word breaks
+        (600, 800, 0, fixtures.clauses(5)),                                             # 4: plain text
+        (600, 800, 90, fixtures.clauses(5) + fixtures.picture(500, 700, 540, 740)),     # 5: rotated, with a small picture
+        (600, 800, 0, fixtures.clauses(5) + fixtures.picture(500, 700, 580, 780)),      # 6: plain text and a logo
+    ])
+    c = _convert(pdf)
+    assert _states(c) == ["unreadable", "text", "text", "text", "text", "text"]
+    assert c.why == [{"reason": _REASONS[0], "pages": [1]}, {"reason": _REASONS[1], "pages": [2]},
+                     {"reason": _REASONS[2], "pages": [3]}, {"reason": _REASONS[3], "pages": [1, 2]},
+                     {"reason": _REASONS[6], "pages": [5]}]
+    assert c.look_at == [1, 2, 3, 5] and c.small_images == [6]
+    assert c.text_copy.pages[2].body.split() == ["x" * 60] * 4             # the body is never changed by a reason
+
+
+def test_look_at_is_the_union_of_the_reasons_and_no_reason_is_listed_empty():
+    for pdf in (text_pdf(["a", "b"]), scan_pdf(pages=2), fixtures.statement_pdf(), _damaged_then_sound(),
+                raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=_NOTE), form_pdf({"naam": "x"})):
+        c = _convert(pdf)
+        assert c.look_at == sorted({n for w in c.why for n in w["pages"]})
+        assert all(w["pages"] for w in c.why) and [w["reason"] for w in c.why] == [r for r in _REASONS if r in _why(c)]
+
+
+@pytest.mark.parametrize("build, reason", [
+    (lambda: form_pdf({"naam": "Test Holding B.V."}), 4),
+    (lambda: raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=_pen_cross(20)), 5),
+    (lambda: raw_pdf([(600, 800, 90, _lines("1 0 0 1", 20, 700, 0, -20))]), 6),
+    (lambda: _damaged_then_sound(), 7),
+    (fixtures.statement_pdf, 3),
+], ids=["form-field", "pen-mark", "rotated", "complaint", "background-picture"])
+def test_a_text_page_is_listed_under_its_reason(build, reason):
+    c = _convert(build())
+    assert _states(c)[0] == "text" and _why(c) == {_REASONS[reason]: [1]}
+
+
+@pytest.mark.parametrize("pdf", [scan_pdf(pages=1, hidden_text="Aanslag 2025"), fixtures.under_picture_pdf(),
+                                 fixtures.mostly_picture_pdf(), raw_pdf([(300, 400, 0, "")])],
+                         ids=["hidden-layer", "under-a-picture", "mostly-picture", "empty"])
+def test_every_unreadable_page_is_not_read_yet_whichever_row_made_it_so(pdf):
+    assert _why(_convert(pdf))[_REASONS[0]] == [1]
+
+
+@pytest.mark.parametrize("lines, under, listed", [(10, 1, True), (11, 1, False), (6, 2, True), (6, 3, False)])
+def test_a_tenth_up_to_half_of_the_glyphs_under_a_later_picture_is_listed(lines, under, listed):
+    # A signature or a stamp over a typed block; from half on the page is refused instead.
+    content = (fixtures.clauses(lines - under, top=780) + fixtures.clauses(under, top=200, first=50)
+               + fixtures.picture(0, 0, 600, 240))
+    c = _convert(raw_pdf([(600, 800, 0, content)]))
+    assert (1 in _why(c).get(_REASONS[1], [])) is listed
+    assert _states(c) == ["unreadable" if under * 2 >= lines else "text"]
+
+
+@pytest.mark.parametrize("text, odd", [
+    ("x" * 250, True),
+    (("w" * 24 + " ") * 10, False),                       # one break per 25 characters
+    (("w" * 24 + " ") * 9 + "w" * 25, True),              # one fewer
+    (("w" * 24 + "\n") * 10, False),                      # a line break counts as a break
+    ("x" * 199, False),                                   # too short to tell
+    (("word " * 40)[:190] + "\ufffd" * 10, True),         # 5 % stand for an unknown glyph
+    (("word " * 40)[:191] + "\ufffd" * 9, False),
+    (("word " * 40)[:190] + "\ue000" * 10, True),         # private use
+    (("word " * 40)[:190] + "\U000f0000" * 10, True),     # private use, past the first plane
+], ids=["no-breaks", "a-break-per-25", "one-break-fewer", "line-breaks", "too-short", "unknown-5pc",
+        "unknown-under-5pc", "private-use", "private-use-plane-15"])
+def test_the_text_reads_oddly(text, odd):
+    assert pdf_text._reads_oddly(text) is odd
+
+
+def test_a_page_whose_text_reads_oddly_keeps_its_body():
+    glued = "".join(fixtures.line("x" * 60, 700 - 14 * n, size=6) for n in range(4))
+    c = _convert(raw_pdf([(600, 800, 0, glued)]))
+    with pymupdf.open(stream=raw_pdf([(600, 800, 0, glued)]), filetype="pdf") as doc:
+        as_extracted = doc[0].get_text(sort=True).strip()
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == as_extracted and c.look_at == [1]
+
+
+def test_small_images_lists_only_pages_not_already_on_look_at():
+    logo = fixtures.picture(500, 700, 580, 780)                  # 1.3 % of the page
+    pdf = raw_pdf([(600, 800, 0, fixtures.clauses(5) + logo),     # a logo: small_images
+                   (600, 800, 0, fixtures.clauses(5)),            # nothing
+                   (600, 800, 180, fixtures.clauses(5) + logo)])  # rotated: on look_at, so not here
+    c = _convert(pdf)
+    assert c.look_at == [3] and c.small_images == [1]
 
 
 # A printed form: a question and two drawn boxes, no form field.

@@ -212,22 +212,44 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
     - pages: how many pages the PDF has.
     - sha256 and bytes: the PDF's SHA-256 hash and its size in bytes.
     - text_status: "text-layer" (every page has text from the PDF itself), "scan"
-      (some page is marked as read from an image) or "partial" (some page has no
-      text yet and is marked unreadable).
-    - look_at: page numbers worth looking at with page_image: pages with no
-      text; scans (a page that is mostly an image, or whose text is a scanner's
-      invisible layer), which are marked "scan"; and pages still marked as text
-      that carry a sizeable image (it may hold words the text lacks), form
-      fields (not every choice reaches the text) or a mark or note added to the
-      page (a pen mark is not in the text), that the PDF stores rotated (a table
-      on such a page can come out in the wrong order), or that the PDF library
-      could not read cleanly. A hint, not a complete list: a page not on it can
-      still show something its text lacks, such as a mark drawn into the page
-      itself, so also look at a page whose text reads oddly.
+      (some page is marked as read from its image) or "partial" (some page is
+      marked unreadable: not read yet). This tool never marks a page "scan":
+      only set_page_text does, once you have read the page from its image.
+    - look_at: page numbers worth looking at with page_image: every page in why.
+    - why: why each of those pages is listed, as a list of {"reason", "pages"};
+      a page is under every reason that applies, and a reason with no page is
+      left out. The reasons, in this order:
+      "not read yet: read it from the image": the page is marked unreadable. It
+      has no text; or its text is stored with a picture of the page (hidden, or
+      under the picture), which is how a scanner stores its own reading, so
+      none of it is kept; or it is mostly a picture with a few words of its
+      own, which are kept and are not the whole page.
+      "an image is drawn over part of the text: go by the image": a signature,
+      a stamp or a pasted picture lies over part of the text, which may hold
+      words the page does not show.
+      "the text reads oddly": words run together, or characters stand for
+      glyphs the PDF does not name. The text is kept as it is.
+      "an image over part of the page may hold words the text lacks".
+      "form fields: a choice may show only on the page": not every choice
+      reaches the text.
+      "a mark or note was added to the page": a pen mark is not in the text.
+      "stored rotated: a table may read out of order".
+      "the PDF library could not read it cleanly".
+    - small_images: pages not on look_at that carry a small image: a logo, a
+      signature, a stamp, a pasted clipping. Look at enough of them to know what
+      the images are: a letterhead on every page needs one look; a signature, a
+      stamp or a clipping needs its page looked at, and a clipping with words
+      makes the page one to write out.
 
-    It does not read scanned pages: it has no OCR. For each page in look_at, look
-    at it with page_image and write what you read with set_page_text. It never
-    changes the PDF.
+    Both lists are hints. A hint, not a complete list: a page on neither can
+    still show something its text lacks, such as a mark drawn into the page
+    itself, so also look at a page whose text reads oddly to you. The image is
+    the authority, also on a page with text.
+
+    It does not read pages for you: it has no OCR. Look at each page in look_at
+    with page_image; where it is not read yet, or the image shows words the text
+    lacks or lacks words the text has, write the page as the image shows it
+    with set_page_text, state "scan". It never changes the PDF.
     """
     with _plainly():
         pdf = _take(handoff_path)
@@ -241,6 +263,8 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
             "bytes": converted.size,
             "text_status": converted.text_copy.header["text_status"],
             "look_at": converted.look_at,
+            "why": converted.why,
+            "small_images": converted.small_images,
         })
 
 

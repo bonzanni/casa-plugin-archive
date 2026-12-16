@@ -21,10 +21,14 @@ its image, and only ``set_page_text`` writes it. Code cannot tell what a page
 shows; it refuses the PDF's text only where one of those two facts says the
 text is a machine's reading stored with a picture.
 
-``look_at`` is a wider hint than the state: every ``unreadable`` page, and
-also a ``text`` page that carries a sizeable image, a form field or an
-annotation (a pen mark, a highlight, a note), that is rotated, or that MuPDF
-could not read cleanly. None of these changes the page's state.
+``look_at`` is a wider hint than the state: every page listed under one of
+``REASONS``, each in ``why``. Besides every ``unreadable`` page, it holds a
+``text`` page with part of its text under a picture, whose text reads oddly,
+that carries a sizeable image, a form field or an annotation (a pen mark, a
+highlight, a note), that is rotated, or that MuPDF could not read cleanly.
+``small_images`` lists the pages not on ``look_at`` that carry a small image
+(a logo, a signature, a stamp, a pasted clipping). None of this changes a
+page's state or its body.
 
 The text of a page is sorted by position only when the page is not rotated:
 the sort goes by the page as it lies before any rotation, so a rotated page
@@ -34,6 +38,7 @@ keeps the order the PDF itself gives its text, without the sort's layout.
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from dataclasses import dataclass
 
 import pymupdf
@@ -55,6 +60,16 @@ FEW_CHARS = 200
 # share is two-peaked: all or nothing on scans, under a half on every text page.
 UNDER_SHARE = 0.5
 LOOK_SHARE = 0.1  # images over more than this share make a text page worth a look; a logo stays under
+# From this share of its glyphs under a later picture (and below UNDER_SHARE)
+# a text page has an image drawn over part of its text: a signature or a stamp
+# over a typed block. Below it, a signature across a few letters.
+PART_UNDER_SHARE = 0.1
+# A page of at least ODD_CHARS characters reads oddly with fewer than one space
+# or line break per BREAK_EVERY characters (words run together), or with at
+# least UNKNOWN_SHARE of them standing for a glyph the PDF does not name.
+ODD_CHARS = 200
+BREAK_EVERY = 25
+UNKNOWN_SHARE = 0.05
 _INVISIBLE = 3  # the "type" of a get_texttrace() span drawn in render mode 3
 _IMAGE_STEPS = ("fill-image", "fill-imgmask")  # get_bboxlog() steps that draw a picture; the second is a one-bit stencil
 DPI = 150
@@ -75,12 +90,27 @@ class PdfError(Exception):
         self.message = message
 
 
+# Why a page is on look_at, in this order. Each is said to the agent as it stands.
+REASONS = (
+    "not read yet: read it from the image",
+    "an image is drawn over part of the text: go by the image",
+    "the text reads oddly",
+    "an image over part of the page may hold words the text lacks",
+    "form fields: a choice may show only on the page",
+    "a mark or note was added to the page",
+    "stored rotated: a table may read out of order",
+    "the PDF library could not read it cleanly",
+)
+
+
 @dataclass
 class Converted:
     text_copy: TextCopy
     sha256: str
     size: int
-    look_at: list[int]
+    look_at: list[int]  # every page in why, in page order
+    why: list[dict]  # {"reason", "pages"} in the order of REASONS, only reasons that have pages
+    small_images: list[int]  # pages not on look_at that carry an image over a tenth of the page or less
 
 
 def _open(pdf: bytes) -> pymupdf.Document:
@@ -167,16 +197,29 @@ def _image_share(page: pymupdf.Page) -> float:
     return _covered_share(boxes, pymupdf.Rect(0, 0, *size))
 
 
-def _state(page: pymupdf.Page, text: str, image_share: float) -> tuple[str, bool]:
-    """The page's state, and whether it keeps the PDF's text (the table in this module's docstring)."""
+def _state(text: str, plain: str, glyphs: tuple[int, int, int], image_share: float) -> tuple[str, bool]:
+    """The page's state, and whether it keeps the PDF's text (the table in this module's docstring).
+
+    ``plain`` is the text as the PDF gives it, without the layout sort's padding.
+    """
+    count, hidden, under = glyphs
     if not text:
         return "unreadable", True
-    count, hidden, under = _glyphs(page)
     if hidden or (count and under / count >= UNDER_SHARE):
         return "unreadable", False
-    if image_share >= IMAGE_SHARE and len(page.get_text().strip()) < FEW_CHARS:
+    if image_share >= IMAGE_SHARE and len(plain) < FEW_CHARS:
         return "unreadable", True
     return "text", True
+
+
+def _reads_oddly(text: str) -> bool:
+    """Words run together, or many characters stand for a glyph the PDF does not name
+    (U+FFFD, or a private-use code point a font gave its own glyph)."""
+    if len(text) < ODD_CHARS:
+        return False
+    breaks = text.count(" ") + text.count("\n")
+    unknown = sum(1 for ch in text if ch == "\ufffd" or unicodedata.category(ch) == "Co")
+    return breaks * BREAK_EVERY < len(text) or unknown >= UNKNOWN_SHARE * len(text)
 
 
 def _hidden(doc: pymupdf.Document, widget) -> bool:
@@ -199,7 +242,7 @@ def _form_text(widgets: list) -> str:
 def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_version: str) -> Converted:
     doc = _open(pdf)
     try:
-        pages, look_at = [], []
+        pages, listed, small = [], [[] for _ in REASONS], []
         for index in range(doc.page_count):
             pymupdf.TOOLS.mupdf_warnings()  # read and so emptied: what is read below is about this page
             page = doc[index]
@@ -212,11 +255,27 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
             # MuPDF's own words about reading the page; never shown, only counted.
             # Read before the trace below, which can warn about a sound page's fonts.
             complaints = pymupdf.TOOLS.mupdf_warnings()
-            state, keeps = _state(page, text, image_share)
+            plain = text if turned or not text else page.get_text().strip()
+            glyphs = _glyphs(page) if text else (0, 0, 0)
+            state, keeps = _state(text, plain, glyphs, image_share)
             fields = _form_text([w for w in widgets if not _hidden(doc, w)])
             body = "\n\n".join(part for part in (text, fields) if part) if keeps else ""
-            if state != "text" or image_share > LOOK_SHARE or widgets or marked or turned or complaints:
-                look_at.append(number)
+            count, _, under = glyphs
+            reasons = (
+                state == "unreadable",
+                bool(count) and PART_UNDER_SHARE <= under / count < UNDER_SHARE,
+                keeps and _reads_oddly(plain),
+                image_share > LOOK_SHARE,
+                bool(widgets),
+                marked,
+                turned,
+                bool(complaints),
+            )
+            for pages_of, applies in zip(listed, reasons):
+                if applies:
+                    pages_of.append(number)
+            if not any(reasons) and image_share > 0:
+                small.append(number)
             pages.append(Page(number, state, body))  # no printed page label in v1: the page number is the citation
     finally:
         doc.close()
@@ -231,7 +290,9 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
         "converter": f"casa-archive {plugin_version} (PyMuPDF {pymupdf.VersionBind})",
         "made": made,
     }
-    return Converted(TextCopy(header, pages), digest, len(pdf), look_at)
+    why = [{"reason": reason, "pages": numbers} for reason, numbers in zip(REASONS, listed) if numbers]
+    look_at = sorted({number for numbers in listed for number in numbers})
+    return Converted(TextCopy(header, pages), digest, len(pdf), look_at, why, small)
 
 
 def render_page(pdf: bytes, page: int) -> bytes:

@@ -161,6 +161,22 @@ def test_every_description_names_each_parameter():
 
 # --- pdf_to_text -----------------------------------------------------------------
 
+def test_pdf_to_text_says_why_each_page_is_worth_a_look_and_lists_small_images(handoff):
+    r = json.loads(pdf_to_text(put(handoff, "scan.pdf", scan_pdf(pages=2)), "th-1", "x.pdf"))
+    assert r["look_at"] == [1, 2] and r["small_images"] == []
+    assert r["why"] == [{"reason": "not read yet: read it from the image", "pages": [1, 2]},
+                        {"reason": "an image over part of the page may hold words the text lacks", "pages": [1, 2]}]
+    r = json.loads(pdf_to_text(put(handoff, "plain.pdf", text_pdf(["a"])), "th-1", "x.pdf"))
+    assert r["look_at"] == [] and r["why"] == [] and r["small_images"] == []
+    assert list(r) == ["text_path", "pages", "sha256", "bytes", "text_status", "look_at", "why", "small_images"]
+
+
+def test_the_pdf_to_text_description_explains_why_and_small_images():
+    text = " ".join(inspect.getdoc(pdf_to_text).split())
+    for words in ("why", "small_images", "read it from the image", "go by the image", "a logo"):
+        assert words in text, words
+
+
 def test_pdf_to_text_reports_the_original_and_dates_the_copy(handoff):
     data = text_pdf(["Huurovereenkomst", "Bijlage"])
     r = json.loads(pdf_to_text(put(handoff, "huur.pdf", data), "th-a1b2c3", "_inbox/huur.pdf"))
