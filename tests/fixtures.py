@@ -357,3 +357,25 @@ def empty_pdf() -> bytes:
     out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
     out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
     return bytes(out)
+
+
+def group_pdf(alpha: float) -> bytes:
+    """A line of the PDF's own text, and a second line inside a transparency
+    group drawn with opacity ``alpha``: at 0 the group's text does not show."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=400)
+    page.insert_text((40, 40), "Statement of account")
+    font = page.get_fonts()[0][0]
+    form = doc.get_new_xref()
+    doc.update_object(form, "<< /Type /XObject /Subtype /Form /BBox [0 0 400 400] /Group << /S /Transparency /I true "
+                            f"/CS /DeviceRGB >> /Resources << /Font << /F1 {font} 0 R >> >> >>")
+    doc.update_stream(form, b"BT /F1 12 Tf 40 300 Td (Payment due EUR 9000) Tj ET", new=True)
+    state = doc.get_new_xref()
+    doc.update_object(state, f"<< /Type /ExtGState /ca {alpha} /CA {alpha} >>")
+    kind, resources = doc.xref_get_key(page.xref, "Resources")
+    target, prefix = (int(resources.split()[0]), "") if kind == "xref" else (page.xref, "Resources/")
+    doc.xref_set_key(target, prefix + "XObject", f"<< /Fm0 {form} 0 R >>")
+    doc.xref_set_key(target, prefix + "ExtGState", f"<< /G0 {state} 0 R >>")
+    contents = page.get_contents()[0]
+    doc.update_stream(contents, doc.xref_stream(contents) + b"\nq /G0 gs /Fm0 Do Q\n")
+    return _doc_bytes(doc)

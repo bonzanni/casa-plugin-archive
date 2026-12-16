@@ -8,7 +8,8 @@ file or handoff I/O here.
 The state of a page, decided in ``_state`` and nowhere else, in this order:
 
 * no text: ``unreadable``;
-* any glyph drawn invisibly, in render mode 3 or with no opacity (how a
+* any glyph drawn invisibly, in render mode 3 or with no opacity, its own
+  or that of a group it may stand in (how a
   scanner writes its own reading of the image, or a signing tool its
   placeholder): ``unreadable``, and none of the
   page's text is kept;
@@ -173,7 +174,9 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
     later picture.
 
     A space is no glyph here: it shows nothing and hides nothing. A glyph is
-    hidden when its span is invisible (render mode 3, or no opacity at all).
+    hidden when its span is invisible (render mode 3, or no opacity at all);
+    where a transparency group is drawn with no opacity, every glyph counts as
+    hidden.
     Hidden glyphs are counted wherever they stand and are never matched against
     visible ones: text extraction takes in a glyph that only reaches into the
     page, two fonts can give two characters one glyph number at one place, and
@@ -209,8 +212,16 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
         return any(step > last and box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1 for step, box in pictures)
 
     count = sum(1 for _, on in seen.values() if on)
+    if seen and not hidden and _clear_group(page):
+        hidden = len(seen)  # which glyphs the group holds is not asked: none of the page's text is taken
     covered = sum(1 for (_, _, _, origin), (last, on) in seen.items() if on and under(origin, last))
     return count, hidden, covered
+
+
+def _clear_group(page: pymupdf.Page) -> bool:
+    """A transparency group is drawn on the page with no opacity at all: what it
+    holds does not show, and the trace still gives its text an opacity of 1."""
+    return any(item.get("type") == "group" and item.get("opacity") == 0 for item in page.get_drawings(extended=True))
 
 
 def _size(page: pymupdf.Page) -> tuple[float, float]:

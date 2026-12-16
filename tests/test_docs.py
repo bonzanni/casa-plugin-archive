@@ -502,3 +502,13 @@ def test_the_upgrade_leaves_legacy_dumps_alone_and_applies_the_restricted_rule_t
         assert words in upgrade, words
     described = archive_server.set_page_text.__doc__
     assert "left out on purpose" in described and "also a text the PDF gave" in described
+
+
+def test_the_re_read_corrects_the_text_copy_and_the_names_too():
+    rule = next(line for line in ref("baseline-v1").splitlines() if line.startswith("9. **A filing ends with a re-read.**"))
+    for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the card's `Reading:` line follows",
+                  "A corrected `date` changes the names that carry it", "lock it again"):
+        assert words in rule, words
+    step = next(line for line in read("SKILL.md").splitlines() if line.startswith("5. **Tell the operator"))
+    assert "on the stored card and in the stored text copy" in step and "rule 9" in step
+    assert "names every kind of such detail the pass showed" in ref("changelog")

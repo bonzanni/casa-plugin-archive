@@ -1002,3 +1002,11 @@ def test_a_hidden_flag_kept_in_an_object_of_its_own_still_hides_the_field():
     doc.xref_set_key(widget.xref, "F", f"{flag} 0 R")
     c = _convert(fixtures._doc_bytes(doc))
     assert "SECRET" not in c.text_copy.pages[0].body and c.look_at == [1]
+
+
+@pytest.mark.parametrize("alpha, state", [(0, "unreadable"), (0.5, "text"), (1, "text")])
+def test_a_group_drawn_with_no_opacity_refuses_the_page(alpha, state):
+    # The trace gives the group's text an opacity of 1; the group itself is drawn with none.
+    c = _convert(fixtures.group_pdf(alpha))
+    assert _states(c) == [state]
+    assert ("9000" in c.text_copy.pages[0].body) is (state == "text")
