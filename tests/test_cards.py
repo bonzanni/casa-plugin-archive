@@ -2,7 +2,8 @@ import pytest
 
 import vocab
 from cards import Card, CardError, Finding, check_card, parse_card, unescape
-from fixtures import SHA256, card
+from fixtures import SHA256, card, missing_card
+from index import index_row
 
 NAME = "2026-06-30_share-purchase-agreement_th-91be07.md"
 ORIGINAL_SHA = f'sha256: "{SHA256}"'
@@ -98,6 +99,7 @@ def test_title_en_needed_for_other_languages():
 
 def test_text_file_needs_text_status():
     assert codes(card().replace('\n    text_status: "text-layer"', "")) == ["missing_field:text_status"]
+    assert codes(card().replace('text_status: "text-layer"', 'text_status: " "')) == ["missing_field:text_status"]
 
 @pytest.mark.parametrize("field", ["type", "status", "access"])
 def test_bad_value(field):
@@ -333,7 +335,117 @@ def test_every_file_entry_needs_a_path(change):
 
 def test_an_original_without_a_path():
     text = card().replace('\n    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.pdf"', "")
-    assert codes(text) == ["missing_field:files", "no_original"]
+    assert codes(text) == ["missing_field:files"]         # one slip, one finding
+
+
+# --- what a files entry must be ------------------------------------------------
+
+@pytest.mark.parametrize("change", [
+    ('role: "text"', 'role: ""'),
+    ('role: "text"', 'role: "  "'),
+    ('role: "text"', 'kind: "text"'),
+], ids=["empty", "blank", "another-key"])
+def test_every_file_entry_needs_a_role(change):
+    # With no role nothing said which vocabulary or which other fields the entry needs.
+    found = check_card(card().replace(*change).replace('\n    text_status: "text-layer"', ""))
+    assert [f.code for f in found] == ["missing_field:files"]
+    assert "files[1]" in found[0].message and "role" in found[0].message
+
+
+@pytest.mark.parametrize("folder", ["50-Contracts/", "50-Contracts\\\\", "/", "50-Contracts/ "])
+@pytest.mark.parametrize("entry", [0, 1])
+def test_a_path_that_is_only_a_folder_names_no_file(folder, entry):
+    old = [line for line in card().split("\n") if line.startswith("    path: ")][entry]
+    text = card().replace(old, f'    path: "{folder}"')
+    found = check_card(text)
+    assert [f.code for f in found] == ["missing_field:files"]
+    assert f"files[{entry}]" in found[0].message and "name" in found[0].message
+    assert row_cells(text) is None
+
+
+def test_an_original_is_complete_or_it_is_reported_where_it_stands():
+    found = check_card(card().replace('\n    bytes: "48213"', '\n    bytes: " "'))
+    assert [f.code for f in found] == ["no_original"] and "files[0]" in found[0].message and "bytes" in found[0].message
+
+
+# Every required value, in every way it can fail to be there. One test for the
+# whole class: two review rounds each found one more key the checks let through.
+
+ORIGINAL = {"role": "original", "path": "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.pdf",
+            "format": "application/pdf", "bytes": "48213", "sha256": SHA256}
+TEXT = {"role": "text", "path": "50-Contracts/_records/2026-06-30_share-purchase-agreement_th-91be07.text.md",
+        "text_status": "text-layer"}
+NOT_THERE = {"missing": None, "empty": ' ""', "blank": ' "  "', "a list": '\n{pad}- "x"', "a map": '\n{pad}x: "y"'}
+REQUIRED = list(vocab.REQUIRED) + [f"original.{key}" for key in ORIGINAL] + [f"text.{key}" for key in TEXT]
+
+
+def lacking(where: str | None, how: str | None) -> str:
+    """The fixture card with one required value not there. ``where`` is a
+    header field, or ``original.key`` / ``text.key`` for a key of that entry
+    in ``files``; ``how`` is a key of NOT_THERE. With None, the card whole."""
+    entries = {"original": {k: f' "{v}"' for k, v in ORIGINAL.items()}, "text": {k: f' "{v}"' for k, v in TEXT.items()}}
+    top = None
+    if where is not None:
+        entry, _, key = where.rpartition(".")
+        value = NOT_THERE[how] and NOT_THERE[how].format(pad="      " if entry else "  ")
+        if not entry:
+            top = (key, value)
+        elif value is None:
+            del entries[entry][key]
+        else:
+            entries[entry][key] = value
+    files = "".join("\n  - " + "\n    ".join(f"{k}:{v}" for k, v in e.items()) for e in entries.values())
+    text = card(files=files)
+    if top is None:
+        return text
+    return card(**{top[0]: None}) if top[1] is None else reshape(top[0], top[1], text)
+
+
+def row_cells(text: str) -> list[str] | None:
+    """The cells of the card's index row, or None when the card is refused one."""
+    try:
+        return [cell.strip() for cell in index_row(text).strip("|").split("|")]
+    except CardError:
+        return None
+
+
+def whole(cells: list[str]) -> bool:
+    """ID, Date, Title, Type, Status and File all hold something (Parties may be empty)."""
+    return len(cells) == 7 and all(cells[i] for i in (0, 1, 2, 3, 4, 6))
+
+
+@pytest.mark.parametrize("how", NOT_THERE)
+@pytest.mark.parametrize("where", REQUIRED)
+def test_a_required_value_that_is_not_there_is_a_problem_and_no_row_has_an_empty_cell(where, how):
+    for sound in (lacking(None, None), missing_card()):
+        assert check_card(sound) == [] and whole(row_cells(sound))
+    text = lacking(where, how)
+    assert [f for f in check_card(text) if f.level == "problem"], "check reports no problem"
+    cells = row_cells(text)
+    assert cells is None or whole(cells), "index_row gave a row with an empty cell"
+
+
+# --- no anchors or aliases ------------------------------------------------------
+
+def test_an_alias_used_as_a_key_cannot_hide_a_key_written_twice():
+    # The loader reads "*s" as "status" and keeps the second value: "withdrawn" would vanish.
+    text = card().replace('status: "final"\n', '&s status: "withdrawn"\n*s : "final"\n')
+    assert parse_card(text).header["status"] == "final"
+    found = check_card(text)
+    assert [f.code for f in found] == ["bad_yaml"] and "anchor" in found[0].message and found[0].level == "problem"
+    assert row_cells(text) is None
+
+
+@pytest.mark.parametrize("change", [
+    ('entity: "Test Holding B.V."', 'entity: &e "Test Holding B.V."'),
+    ('entity: "Test Holding B.V."\noriginal_held_by: "this file"', 'entity: &e "Test Holding B.V."\noriginal_held_by: *e'),
+    ('parties:\n', 'parties: &p\n'),
+    ('  - role: "text"\n', '  - &t\n    role: "text"\n'),
+    ('filed_by: "keeper"', '&k filed_by: "keeper"'),
+], ids=["on-a-value", "alias-as-a-value", "on-a-list", "on-a-file-entry", "on-a-key"])
+def test_a_header_with_an_anchor_or_an_alias_is_a_problem(change):
+    assert change[0] in card()
+    assert codes(card().replace(*change)) == ["bad_yaml"]
 
 
 def test_file_entries_are_numbered_as_written():

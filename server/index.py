@@ -12,9 +12,10 @@ from __future__ import annotations
 import re
 
 import vocab
-from cards import CardError, Finding, check_card, parse_card, unescape
+from cards import CardError, Finding, base_name, check_card, parse_card, unescape
 
 HEADER_ROW = "| ID | Date | Title | Type | Status | Parties | File |"
+SEPARATOR_ROW = "|---|---|---|---|---|---|---|"
 
 _COLUMNS = 7
 _GENERATED = re.compile(
@@ -28,10 +29,6 @@ def _cell(value) -> str:
     """Text of one cell: ``|`` becomes ``/``, whitespace runs become one space."""
     text = value if isinstance(value, str) else ""
     return " ".join(text.replace("|", "/").split())
-
-
-def _base_name(path) -> str:
-    return path.replace("\\", "/").rsplit("/", 1)[-1] if isinstance(path, str) else ""
 
 
 def index_row(card_text: str) -> str:
@@ -55,7 +52,7 @@ def index_row(card_text: str) -> str:
     else:
         original = next(f for f in header["files"]
                         if isinstance(f, dict) and f.get("role") == "original")
-        file_cell = _cell(_base_name(original.get("path")))
+        file_cell = _cell(base_name(original["path"]))
 
     cells = [
         _cell(header.get("id")),
@@ -108,9 +105,15 @@ def check_index(text: str) -> list[Finding]:
         out.append(problem("no_generated_line",
                            "missing the line \"Generated from _records/ · as of YYYY-MM-DD · N records · baseline v1\""))
 
-    has_header = any(l.strip() == HEADER_ROW for l in lines)
-    if not has_header:
+    headers = [n for n, l in enumerate(lines) if l.strip() == HEADER_ROW]
+    if not headers:
         out.append(problem("no_header_row", f"missing the table header row: {HEADER_ROW}"))
+    for n in headers:
+        # Without its separator line of seven cells Markdown shows no table at all.
+        under = lines[n + 1] if n + 1 < len(lines) else ""
+        if not (_is_separator(under) and len(_cells(under)) == _COLUMNS):
+            out.append(problem("no_header_row", f"line {n + 1}: directly under the header row there must be "
+                                                f"the separator line {SEPARATOR_ROW}"))
 
     records = 0
     see_also = 0

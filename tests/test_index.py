@@ -80,6 +80,38 @@ def test_broken_row_names_its_line_number():
 def test_separator_row_is_not_broken_or_a_record():
     assert codes(index_with(rows=0)) == []
 
+SEPARATOR = "|---|---|---|---|---|---|---|"
+
+
+@pytest.mark.parametrize("change", [
+    (SEPARATOR, "|---|---|"),                           # too short: Markdown no longer sees a table
+    (SEPARATOR, SEPARATOR + "---|"),                    # too long
+    (SEPARATOR + "\n", ""),                             # gone
+    (HEADER_ROW + "\n", HEADER_ROW + "\n\n"),           # not directly under the header
+], ids=["short", "long", "gone", "a-line-apart"])
+def test_the_header_row_needs_its_separator_line_directly_under_it(change):
+    text = index_with(rows=3)
+    assert text.count(change[0]) == 1
+    found = check_index(text.replace(*change))
+    assert [(f.level, f.code) for f in found] == [("problem", "no_header_row")]
+    assert "separator" in found[0].message and SEPARATOR in found[0].message and "line 5" in found[0].message
+
+
+@pytest.mark.parametrize("separator", ["| --- | --- | --- | --- | --- | --- | --- |", "|:---|:---|:---|:--:|---:|---|---|",
+                                       "| :---- | :---- | :---- | :---- | :---- | :---- | :---- |"])
+def test_a_separator_line_of_seven_cells_may_be_written_any_way_markdown_allows(separator):
+    assert codes(index_with(rows=3).replace(SEPARATOR, separator)) == []
+    assert codes(index_with(rows=0).replace(SEPARATOR, separator)) == []
+
+
+def test_each_table_of_a_long_index_needs_its_own_separator_line():
+    first, rows = index_with(rows=2), "| th-00000a | 2027-01-05 | Agreement 10 | contract | final | Test Holding B.V. | agreement-10.pdf |\n"
+    second = "\n## 2027\n\n" + HEADER_ROW + "\n" + SEPARATOR + "\n" + rows
+    assert [(f.level, f.code) for f in check_index(first + second)] == [("warning", "count_mismatch")]
+    found = [f for f in check_index(first + second.replace(SEPARATOR + "\n", "")) if f.level == "problem"]
+    assert [f.code for f in found] == ["no_header_row"] and "line 12" in found[0].message
+
+
 def test_duplicate_id_reported_once():
     lines = index_with(rows=3).split("\n")
     lines[8] = lines[8].replace("th-000003", "th-000001")

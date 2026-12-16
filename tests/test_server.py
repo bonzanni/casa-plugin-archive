@@ -93,6 +93,19 @@ def test_check_with_a_file_name_checks_a_card_as_a_card(damage):
     assert r["kind"] == "card" and [p["code"] for p in r["problems"]] == ["no_header"]
 
 
+@pytest.mark.parametrize("name", ["INDEX.md", "50-Contracts/INDEX.md", "30-Tax\\2025\\INDEX.md"])
+def test_check_with_the_file_name_of_an_index_checks_an_index(name):
+    r = json.loads(check(index_with(rows=2), name))
+    assert r == {"kind": "index", "problems": [], "warnings": []}
+    broken = json.loads(check(index_with(rows=2).replace("# 50-Contracts", "50-Contracts", 1), name))
+    assert broken["kind"] == "index" and [p["code"] for p in broken["problems"]] == ["no_title"]
+
+
+def test_a_card_is_not_taken_for_an_index_by_a_name_that_only_ends_alike():
+    r = json.loads(check(card(), "2026-06-30_INDEX.md"))
+    assert r["kind"] == "card" and [p["code"] for p in r["problems"]] == ["bad_name"]
+
+
 def test_check_without_a_file_name_goes_by_the_first_line():
     assert json.loads(check("# Share Purchase Agreement\n\n" + card()))["kind"] == "index"
     assert json.loads(check(card()))["kind"] == "card"
@@ -110,7 +123,7 @@ def test_check_reports_duplicates_shapes_and_paths_through_the_tool():
     text = text.replace('parties:\n  - "Test Holding B.V."\n  - "Buyer Ltd"', 'parties: "Buyer Ltd"')
     text = text.replace('    path: "50-Contracts/_records/', '    typo: "50-Contracts/_records/')
     r = json.loads(check(text, NAME))
-    assert [p["code"] for p in r["problems"]] == ["duplicate_key:status", "missing_field:files", "bad_shape:parties"]
+    assert [p["code"] for p in r["problems"]] == ["duplicate_key:status", "bad_shape:parties", "missing_field:files"]
     with pytest.raises(ToolError) as e: index_row(text)
     assert "duplicate_key:status" in one_sentence(str(e.value))
 

@@ -342,16 +342,19 @@ def _kind(text: str) -> str:
 @_tool
 def check(text: str, file_name: str | None = None) -> str:
     """Check a record card or an INDEX.md for mechanical problems before you
-    write it, or after someone edited it. A text given with file_name is checked
-    as a card. Without file_name, a text that opens with a ```yaml block is
-    checked as a card and one that opens with a "# " title line as an index.
+    write it, or after someone edited it. A text given with a card's file_name
+    is checked as a card. Without file_name, a text that opens with a ```yaml
+    block is checked as a card and one that opens with a "# " title line as an
+    index.
 
-    For a card: the header parses, values are quoted, no key is written twice,
-    required fields are present, each field has its shape (one value, or a list
-    of values), every file entry has a path, vocabulary values are valid, the id
+    For a card: the header parses, values are quoted, no key is written twice
+    and no YAML anchor or alias is used, required fields are present, each field
+    has its shape (one value, or a list of values), every file entry has a role
+    and a path that ends in the file's name, vocabulary values are valid, the id
     is well formed and matches the file name, and the card's size. For an index:
-    row and size limits, broken cells, duplicate ids. Backslash escapes that
-    Google Docs adds are read as the character they escape.
+    the header row with its separator line, row and size limits, broken cells,
+    duplicate ids. Backslash escapes that Google Docs adds are read as the
+    character they escape.
 
     Arguments:
     - text: the full text of the card or the INDEX.md.
@@ -359,7 +362,7 @@ def check(text: str, file_name: str | None = None) -> str:
       "2026-06-30_share-purchase-agreement_th-91be07.md"), so the id and date in
       the name can be compared with the header. Give it for every card: the text
       is then checked as a card even when a person's edit damaged its first
-      line. Leave it out for an INDEX.md.
+      line. For an INDEX.md leave it out, or give "INDEX.md".
 
     Returns JSON:
     - kind: "card" or "index".
@@ -371,7 +374,10 @@ def check(text: str, file_name: str | None = None) -> str:
     type or summary is right, and it never changes the text.
     """
     with _plainly():
-        kind = "card" if file_name is not None else _kind(text)
+        if file_name is None:
+            kind = _kind(text)
+        else:
+            kind = "index" if cards.base_name(file_name) == "INDEX.md" else "card"
         findings = cards.check_card(text, file_name) if kind == "card" else index.check_index(text)
         return _reply({
             "kind": kind,

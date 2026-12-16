@@ -134,8 +134,10 @@ def test_the_code_knows_the_shape_of_every_field_in_the_baseline_table():
     for name in known:
         assert f"`{name}`" in text, name
     check = text[text.index("## What `check` reports"):]
-    for name in vocab.LIST_FIELDS:
+    for name in vocab.LIST_FIELDS + ("role", "path", "text_status"):
         assert f"`{name}`" in check, name
+    for words in ("anchor or alias", "separator line directly under"):
+        assert words in check, words
 
 def test_the_skill_declares_its_name_and_when_to_use_it():
     lines = read("SKILL.md").splitlines()
