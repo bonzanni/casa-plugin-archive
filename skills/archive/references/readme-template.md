@@ -1,6 +1,6 @@
 # {Archive name}: start here
 
-<!-- Template. This page is for people, not agents: keep it plain and short (under 120 lines). A part in curly brackets, such as {owner}, says what to write in its place: replace every one, brackets included. Delete the lines that do not apply, and delete this comment. Write a new date in the next line whenever you review the page. -->
+<!-- Template. This page is for people, not agents: keep it plain and short (under 120 lines). A part in curly brackets, such as {owner}, says what to write in its place: replace every one, brackets included. Delete the lines that do not apply, and delete this comment. While the archive is being prepared, a part you cannot fill yet is written "to be filled by the operator". Write a new date in the next line whenever you review the page. -->
 
 As of {YYYY-MM-DD}. This folder is the document archive of {owner}. It holds {what, in one sentence}. An assistant, {keeper's name}, keeps it in order; you can read everything here yourself with nothing but Google Drive.
 
