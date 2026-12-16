@@ -105,14 +105,33 @@ def test_a_filing_is_one_index_edit_and_leaves_no_problem():      # ruling R10
     assert _levels(check_index(_one_edit(index_with(rows=0), separator, separator + "\n" + new))) == [
         ("warning", "count_mismatch")]
 
+def _header(text: str) -> dict:
+    return yaml.load(text.split("```yaml\n", 1)[1].split("\n```", 1)[0], Loader=yaml.BaseLoader)
+
+
+def _differing(one: str, other: str) -> set:
+    """The header fields two cards do not agree on."""
+    a, b = _header(one), _header(other)
+    return {field for field in a.keys() | b.keys() if a.get(field) != b.get(field)}
+
+
 def test_a_document_that_completes_a_missing_card_keeps_one_card_and_one_row():
     # Through the tools, on the worked index: the lease its `missing` row waits for arrives.
+    # While it waited, the card knew little: no date, no language, one of the two parties.
     worked = fenced(ref("baseline-v1"), "index-example")
-    lease = dict(id="th-x261215a", title="Huurovereenkomst kantoor", title_en="Office lease", language="nl",
-                 date="2024-03-01", parties='\n  - "Test Holding B.V."\n  - "Landlord B.V."')
-    old_row = archive_server.index_row(card(**lease, status="missing", files="[]", original_held_by="paper: office safe"))
-    assert old_row in worked.splitlines()
-    name = "2024-03-01_huurovereenkomst-kantoor_th-x261215a"          # the id stays; the card keeps its name
+    summary, history = card().split("## Summary\n\n")[1].split("## History\n\n")
+    waiting = card(id="th-x261215a", title="Huurovereenkomst kantoor", language="unknown", date="unknown",
+                   parties='\n  - "Test Holding B.V."', status="missing", files="[]", original_held_by="paper: office safe"
+                   ).replace(summary, "A lease of the office, expected and not held.\n\nReading: not read; as the operator described it.\n\n")
+    waiting_name = "2026-12-14_huurovereenkomst-kantoor_th-x261215a.md"      # no date: the name uses `filed`
+    assert json.loads(archive_server.check(waiting, waiting_name)) == {"kind": "card", "problems": [], "warnings": []}
+    worked_row = next(line for line in worked.splitlines() if line.startswith("| th-x261215a |"))
+    old_row = archive_server.index_row(waiting)
+    before = _one_edit(worked, worked_row, old_row)
+    assert json.loads(archive_server.check(before, "INDEX.md")) == {"kind": "index", "problems": [], "warnings": []}
+
+    # The card a filing of this document writes today (step 2 decides every field), under the id that stays.
+    name = "2024-03-01_huurovereenkomst-kantoor_th-x261215a"
     files = ('\n  - role: "original"'
              f'\n    path: "50-Contracts/{name}.pdf"'
              '\n    format: "application/pdf"'
@@ -121,32 +140,57 @@ def test_a_document_that_completes_a_missing_card_keeps_one_card_and_one_row():
              '\n  - role: "text"'
              f'\n    path: "50-Contracts/_records/{name}.text.md"'
              '\n    text_status: "scan"')
-    completed = card(**lease, files=files)                            # final, "this file"
+    known = dict(id="th-x261215a", title="Huurovereenkomst kantoor", title_en="Office lease", language="nl", date="2024-03-01",
+                 parties='\n  - "Test Holding B.V."\n  - "Landlord B.V."', files=files)
+    today = card(**known, filed="2026-12-16", status_as_of="2026-12-16").replace(history, "- 2026-12-16 | keeper | file | filed from _inbox\n")
+
+    # The rule: all of that card, with the old card's `filed` date and its History, which gains one line.
+    arrived = "- 2026-12-16 | keeper | file | the document arrived: filed from _inbox, card completed\n"
+    completed = (today.split("## History\n\n")[0].replace('filed: "2026-12-16"', 'filed: "2026-12-14"')
+                 + "## History\n\n" + waiting.split("## History\n\n")[1] + arrived)
+    assert _differing(completed, today) == {"filed"}                          # every other field as a new filing gives it
+    assert _header(completed)["id"] == _header(waiting)["id"] and _header(completed)["filed"] == _header(waiting)["filed"]
+    assert "unknown" not in _header(completed).values() and "missing" not in _header(completed).values()
+    assert completed.split("## History\n\n")[0].split("```\n\n", 1)[1] == today.split("## History\n\n")[0].split("```\n\n", 1)[1]
+    assert completed.split("## History\n\n")[1] == waiting.split("## History\n\n")[1] + arrived
     assert json.loads(archive_server.check(completed, f"{name}.md")) == {"kind": "card", "problems": [], "warnings": []}
+    assert [p["code"] for p in json.loads(archive_server.check(completed, waiting_name))["problems"]] == ["name_mismatch"]
+
+    # A list of fields to change is not that rule: with the status, the files, the title and the date changed and
+    # the language left as it was, `check` has nothing to report, and the card still does not say what a new one would.
+    listed = card(**{**known, "language": "unknown", "title_en": None, "parties": '\n  - "Test Holding B.V."'})
+    assert json.loads(archive_server.check(listed, f"{name}.md"))["problems"] == []
+    assert _differing(listed, today) >= {"language", "title_en", "parties"}
+
     new_row = archive_server.index_row(completed)
-    assert new_row.startswith("| th-x261215a |") and new_row.endswith(f"| final | Test Holding B.V.; Landlord B.V. | {name}.pdf |")
-    replaced = _one_edit(worked, old_row, new_row)                    # in place of the old row: nothing to report
+    assert new_row == archive_server.index_row(today)
+    assert new_row.startswith("| th-x261215a | 2024-03-01 | Huurovereenkomst kantoor (Office lease) |")
+    assert new_row.endswith(f"| final | Test Holding B.V.; Landlord B.V. | {name}.pdf |")
+    replaced = _one_edit(before, old_row, new_row)                            # in place of the old row: nothing to report
     assert json.loads(archive_server.check(replaced, "INDEX.md")) == {"kind": "index", "problems": [], "warnings": []}
     last = index.index_row(fenced(ref("baseline-v1"), "card-example"))
-    added = json.loads(archive_server.check(_one_edit(worked, last, last + "\n" + new_row), "INDEX.md"))
+    added = json.loads(archive_server.check(_one_edit(before, last, last + "\n" + new_row), "INDEX.md"))
     assert [p["code"] for p in added["problems"]] == ["duplicate_id:th-x261215a"]   # added like a new filing: the id twice
-    # While its date was unknown the card took its name from `filed`; with the date known, the name changes.
-    unknown = card(**{**lease, "date": "unknown"}, status="missing", files="[]", original_held_by="paper: office safe")
-    waiting_name = "2026-12-14_huurovereenkomst-kantoor_th-x261215a.md"
-    assert json.loads(archive_server.check(unknown, waiting_name))["problems"] == []
-    assert [p["code"] for p in json.loads(archive_server.check(completed, waiting_name))["problems"]] == ["name_mismatch"]
 
 
 def test_the_skill_says_how_a_missing_card_is_completed():
     lines = read("SKILL.md").splitlines()
     at = {key: next(n for n, line in enumerate(lines) if key in line) for key in (
-        "**Look before you file.**", "**Index row.**", "**If it completes a `missing` card.**", "5. **Tell the operator")}
+        "**Look before you file.**", "- **Card.**", "**Index row.**", "**If it completes a `missing` card.**", "5. **Tell the operator")}
     look, bullet = lines[at["**Look before you file.**"]], lines[at["**If it completes a `missing` card.**"]]
-    assert "keep its id" in look and '"If it completes a `missing` card"' in look       # step 2 points forward
     assert at["**Index row.**"] < at["**If it completes a `missing` card.**"] < at["5. **Tell the operator"]   # in step 4
-    for words in ("no second card", "no second row", "`edit_text_file`", "`etag`", "`check`", "`update_file`", "`index_row`",
+    for earlier in (look, lines[at["- **Card.**"]], lines[at["**Index row.**"]]):     # each points forward to it
+        assert '"If it completes a `missing` card"' in earlier, earlier[:40]
+    assert "keep its id" in look
+    # One rule, not a list of fields: the card says what a card written for this document today would say,
+    # and keeps its id, its `filed` date and its History.
+    for words in ("no second card", "no second row", "filed new today", "every header field", "`# ` title line", "`Reading:`",
+                  "its `id`, its `filed` date and its History, which gains one line",
+                  "`edit_text_file`", "`etag`", "`check`", "`update_file`", "`index_row`",
                   "takes the place of its old one", "not a place after the last row"):
         assert words in bullet, words
+    for field in ("`language`", "`original_held_by`", "`status_as_of`", "`parties`", "`date`"):
+        assert field not in bullet, field                                              # a list invites the next omission
     baseline = ref("baseline-v1")
     indexes = baseline[baseline.index("## Indexes"):baseline.index("<!-- index-example -->")]
     assert "takes the place of its `missing` row" in indexes
