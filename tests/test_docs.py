@@ -452,7 +452,8 @@ def test_a_restricted_record_goes_before_quotation_and_the_template_carries_the_
     assert "except from a restricted record when the answer goes to someone else" in skill
     rule = next(line for line in skill.splitlines() if "personal details stay with its owner" in line)
     for words in ("through the agent that asked on their behalf", "do not quote it",
-                  "never give a detail of the kind its Summary names (where it names none, of any kind the GUIDE's rule covers)",
+                  "never give a personal detail of a kind the GUIDE's rule for restricted records covers",
+                  "or the card's Summary names",
                   "where you cannot tell, it is someone else"):
         assert words in rule, words
     template = ref("guide-template")
@@ -506,9 +507,14 @@ def test_the_upgrade_leaves_legacy_dumps_alone_and_applies_the_restricted_rule_t
 
 def test_the_re_read_corrects_the_text_copy_and_the_names_too():
     rule = next(line for line in ref("baseline-v1").splitlines() if line.startswith("9. **A filing ends with a re-read.**"))
-    for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the card's `Reading:` line follows",
+    for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the text entry's `text_status` as the last `set_page_text` returned it",
                   "A corrected `date` changes the names that carry it", "lock it again"):
         assert words in rule, words
     step = next(line for line in read("SKILL.md").splitlines() if line.startswith("5. **Tell the operator"))
     assert "on the stored card and in the stored text copy" in step and "rule 9" in step
     assert "names every kind of such detail the pass showed" in ref("changelog")
+
+
+def test_the_upgrade_reads_a_page_that_was_never_read():
+    assert "Under reason 1 the page was never read: read it and write it as at any filing" in ref("changelog")
+    assert "a blank page as `(blank page)`" in ref("changelog")

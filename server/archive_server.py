@@ -286,7 +286,7 @@ def page_image(pdf_path: str, page: int, text_path: str | None = None, part: str
       pdf_to_text or set_page_text). Give it to compare the image with the text.
     - part: optional; "top" or "bottom" shows that half of the page (the two
       halves share a tenth of the page's height), usually at a higher resolution
-      (a half of a very wide page is no finer than the whole). Use it
+      (a half is no finer where the whole page already reaches the width limit). Use it
       for small print, and to read a figure the second time. Leave it out for
       the whole page.
 
