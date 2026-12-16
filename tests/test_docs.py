@@ -346,7 +346,7 @@ def test_migrate_legacy_goes_by_a_pages_state_not_by_look_at():
     assert c.look_at == [1, 2] and [p.state for p in c.text_copy.pages] == ["text", "unreadable"]
     rule = next(line for line in ref("migrate-legacy").splitlines() if line.startswith("3. "))
     assert "lists the pages that have none" not in rule
-    for words in ("`unreadable`", "`scan`", "`look_at`", "`[p.N]` keeps the PDF's own text"):
+    for words in ("`unreadable`", "`scan`", "`look_at`", "`[p.N]` has the PDF's own text"):
         assert words in rule, words
 
 
@@ -466,3 +466,16 @@ def test_the_keeper_is_named_by_name_and_role():
     assert "`Keeper: Sam (specialist:law)`" in read("SKILL.md")
     everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
     assert "| keeper |" not in everything and 'filed_by: "keeper"' not in everything
+
+
+def test_a_hash_hit_is_placed_by_a_search_limited_to_the_archive_not_by_walking_folders():
+    # Drive's folder tree stops at 500 folders with no next page; a search under the root has no such limit.
+    shared = next(line for line in ref("baseline-v1").splitlines() if line.startswith("**Shared documents.**"))
+    look = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Look before you file.**"))
+    for text in (shared, look):
+        assert "`fullText contains '{sha256}' and '{root id}' in ancestors`" in text
+        assert "get_folder_tree" not in text and "nextPageToken" in text
+        assert "not treated as a sister's" in text
+    upgrade = ref("changelog")
+    assert "not through the indexes" in upgrade and "`'{root id}' in ancestors and title = '_records'`" in upgrade
+    assert "Nor is a `scan` page: step 1 decides it" in upgrade
