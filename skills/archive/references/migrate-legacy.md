@@ -15,7 +15,7 @@ Define the new archive first (`define-archive`): the legacy folder's own names a
 7. **Superseded originals get cards too**, with `status: "superseded"` and `replaced_by` naming the record that replaced them. An archive that only shows current documents hides how things came to be.
 8. **Working material stays out.** Drafts of figures, scratch files and inputs for work in progress are not documents of record. Say what you left out and why.
 
-Everything else is ordinary filing: the id comes from the original's hash, `filed` is the day of the conversion, names follow the baseline, and every card and index passes `check`. Where the legacy archive sorts a section by year, the new section may keep year folders, and those year folders hold originals only: its cards, text copies and rows go in the section's one `_records/` and one `INDEX.md`. A legacy section with more documents than one index holds (150) is split into two sections when the new archive is defined.
+Everything else is ordinary filing: the id comes from the original's hash, `filed` is the day of the conversion, names follow the baseline, and every card and index passes `check`. Where the legacy archive sorts a section by year, the new section may keep year folders, and those year folders hold originals only: its cards, text copies and rows go in the section's one `_records/` and one `INDEX.md`. A legacy section with more documents than one index holds (`baseline-v1`, "Indexes": 150 rows or 20,000 bytes, and the bytes usually run out first, from about 110 rows) is split into two sections when the new archive is defined.
 
 ## An example
 

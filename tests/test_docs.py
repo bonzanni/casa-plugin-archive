@@ -137,8 +137,11 @@ def test_the_code_knows_the_shape_of_every_field_in_the_baseline_table():
     check = text[text.index("## What `check` reports"):]
     for name in vocab.LIST_FIELDS + ("role", "path", "text_status"):
         assert f"`{name}`" in check, name
-    for words in ("anchor or alias", "separator line directly under"):
+    for words in ("anchor or alias", "separator line directly under", "rows directly under that with no line between them",
+                  "every row starting and ending with `|` and holding seven cells"):
         assert words in check, words
+    # The text copy's `source` is not kept up to date after a move: the card's path is.
+    assert "the original's path when the copy was filed; after a move, the card's path is the current one" in text
 
 def test_the_skill_declares_its_name_and_when_to_use_it():
     lines = read("SKILL.md").splitlines()
@@ -211,6 +214,11 @@ def test_every_text_says_a_section_has_one_records_folder_and_one_index():
     assert "The root `INDEX.md` is a map, and `check` does not fit it." in baseline
     for finding in check_index(index_with(rows=151)):
         assert finding.code == "too_many_rows" and "split the section in two" in finding.message
+    # Both limits where a migration is told when to split, and the lower one that rows of real length reach first.
+    limits = f'(`baseline-v1`, "Indexes": {vocab.INDEX_MAX_ROWS} rows or {vocab.INDEX_MAX_BYTES:,} bytes'
+    assert limits in texts["migrate-legacy"] and "from about 110 rows" in texts["migrate-legacy"]
+    rows = [line for line in baseline.split("<!-- index-example -->")[1].splitlines() if line.startswith("| th-")]
+    assert 105 <= vocab.INDEX_MAX_BYTES // max(len((row + "\n").encode()) for row in rows) <= 115
 
 
 def test_a_page_with_form_fields_is_worth_a_look_and_the_texts_say_so():
