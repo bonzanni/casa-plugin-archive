@@ -356,3 +356,109 @@ def test_readme_names_every_tool_and_the_limits():
         assert f"`{tool}`" in readme, tool
     for phrase in ("amd64", "AGPL-3.0-or-later", "not legal advice", "Google Drive plugin", "`edit`"):
         assert phrase in readme, phrase
+
+
+# --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
+
+_TEXT_LINE = "Text of 2026-12-16 (plugin 0.1.1)"
+
+
+def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
+    assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
+    manifest = json.loads((_SKILL.parent.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert f"(plugin {manifest['version']})" in _TEXT_LINE
+    assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
+    changelog = ref("changelog")
+    assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
+    assert "## Upgrading an archive to the text of 2026-12-16" in changelog
+    # The upgrade, in the design's terms: the exception for reasons 4 to 8 and pages left out on purpose.
+    for words in ("reasons 4 to 8 or in `small_images`", "A page left out on purpose", "`source_sha256`",
+                  "is reported, not compared with another file", "`_archive/baseline-v1.md` is replaced last",
+                  "Line 3 of the GUIDE does not change"):
+        assert words in changelog, words
+    root = next(line for line in ref("baseline-v1").splitlines() if line.startswith("| `_archive/baseline-v1.md` |"))
+    assert "again when the plugin's text carries a later date" in root
+
+
+def test_the_reasons_the_texts_name_are_the_converters_in_its_order():
+    import pdf_text
+    baseline = ref("baseline-v1")
+    numbered = [line for line in baseline.splitlines() if re.match(r"[1-8]\. `", line)]
+    assert [re.match(r"\d\. `([^`]+)`", line).group(1) for line in numbered] == list(pdf_text.REASONS)
+    # Every reason quoted anywhere is one the converter gives, as it gives it.
+    everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
+    for quoted in re.findall(r"`([a-z][^`]*: [^`]+)`", everything):
+        if quoted.split(":")[0] in {r.split(":")[0] for r in pdf_text.REASONS}:
+            assert quoted in pdf_text.REASONS, quoted
+    for name in ("`why`", "`small_images`", "`part`"):
+        assert name in read("SKILL.md") and name in baseline, name
+
+
+def test_the_baseline_names_the_three_index_warnings_check_gives():
+    worked = fenced(ref("baseline-v1"), "index-example")
+    lines = worked.split("\n")
+    separator = lines.index("|---|---|---|---|---|---|---|")
+    last = max(n for n, line in enumerate(lines) if line.startswith("| th-"))
+    cases = {
+        "indented_line": lines[:last] + ["    " + lines[last]] + lines[last + 1:],
+        "repeated_separator": lines[:separator + 1] + [lines[separator]] + lines[separator + 1:],
+        "row_without_pipe": lines + ["th-000001 | 2026-01-01 | A | contract | final | B | a.pdf |"],
+    }
+    check = ref("baseline-v1")[ref("baseline-v1").index("## What `check` reports"):]
+    for code, text in cases.items():
+        assert [f.code.split(":")[0] for f in check_index("\n".join(text)) if f.level == "warning"] == [code], code
+        assert f"`{code}`" in check, code
+    assert "measured without the `## History` section" in check
+
+
+def test_the_worked_card_models_what_a_card_may_say():
+    worked = fenced(ref("baseline-v1"), "card-example")
+    assert check_card(worked, CARD_NAME) == []
+    summary = worked.split("## Summary\n\n")[1].split("## History")[0]
+    assert 40 <= len(summary.split()) <= 150
+    assert "On the signature page (p.12):" in summary and "(from the covering e-mail)" in summary
+    assert "The card's date is the later signing date." in summary
+    assert 'filed_by: "specialist:law"' in worked
+    baseline = ref("baseline-v1")
+    rules = baseline[baseline.index("### What a card may say"):baseline.index("<!-- card-example -->")]
+    for n, start in enumerate(("**Signatures come from the page image.**", "**Parties come from", "**The date is the day",
+                               "**Operative terms", "**A number is written", "**What comes from outside",
+                               "**`superseded` and its successor.**", "**\"Not held\" goes stale.**",
+                               "**A filing ends with a re-read.**"), start=1):
+        assert f"\n{n}. {start}" in rules, start
+    assert "40 to 150 words" in baseline and "60 to 150" not in baseline
+    assert "fill `replaced_by`" not in baseline
+    assert "`Shared: the same file is record {id} in the archive {name}.`" in baseline
+
+
+def test_no_text_lets_a_machines_reading_stand_as_a_page():
+    everything = "".join(ref(n) for n in references.NAMES) + read("SKILL.md")
+    for gone in ("scanner's hidden text layer that you compared", "write the legacy copy's text",
+                 "compare the scanner's text", "pages are reused"):
+        assert gone not in everything, gone
+    baseline = ref("baseline-v1")
+    assert "**A text copy never holds a machine's reading of a page image**" in baseline
+    assert "**The image is the authority, also on a text page.**" in baseline
+    assert "`pdf_to_text` never gives this state" in baseline
+    assert "Same bytes, same text" in baseline
+    pages = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Pages.**"))
+    assert "`pdf_to_text` never marks a page `scan`" in pages and "Never write a machine's reading" in pages
+
+
+def test_a_restricted_record_goes_before_quotation_and_the_template_carries_the_default():
+    skill = read("SKILL.md")
+    restricted = skill.index("**A restricted record is not quoted outside the owner's own chats.**")
+    assert restricted < skill.index("Where the exact words carry legal weight")
+    assert "except from a restricted record outside the owner's own chats" in skill
+    template = ref("guide-template")
+    for words in ("- Restricted records (the default", "One exception, which overrides the sentence before it",
+                  "by kind, never the value", "[number left out]"):
+        assert words in template, words
+    assert "restricted" in ref("define-archive")
+
+
+def test_the_keeper_is_named_by_name_and_role():
+    assert "Sam (specialist:law)" in ref("guide-template")
+    assert "`Keeper: Sam (specialist:law)`" in read("SKILL.md")
+    everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
+    assert "| keeper |" not in everything and 'filed_by: "keeper"' not in everything
