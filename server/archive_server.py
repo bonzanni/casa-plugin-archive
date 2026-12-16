@@ -273,7 +273,8 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
 @_tool
 def page_image(pdf_path: str, page: int, text_path: str | None = None, part: str | None = None) -> list:
     """Show one page of a PDF as an image, as a person would see it (stamps,
-    handwriting and annotations included). Use it to read a page that is not
+    handwriting and annotations included; a note added to the page shows as its
+    icon, not always with its words). Use it to read a page that is not
     read yet, to check a page pdf_to_text listed in look_at or small_images, or
     to look at the page an answer rests on before relying on it.
 

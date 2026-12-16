@@ -168,46 +168,48 @@ def _covered_share(rects: list[pymupdf.Rect], page: pymupdf.Rect) -> float:
 
 
 def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
-    """(glyphs, hidden, under): how many glyphs the page's text holds, how many
-    glyphs are drawn only invisibly, and how many of the visible ones lie under a
+    """(glyphs, hidden, under): how many visible glyphs the page's text holds, how
+    many glyphs are drawn invisibly, and how many of the visible ones lie under a
     later picture.
 
-    A glyph is counted once, by what it is and where it stands: text drawn with
-    fill and stroke comes twice in the trace. A space is no glyph here: it shows
-    nothing and hides nothing. A glyph is hidden when every span that draws it
-    is invisible (render mode 3, or no opacity at all); hidden glyphs are
-    counted wherever they stand, since text extraction takes in a glyph that
-    only reaches into the page, and a refused page costs one look at its image.
-    The page's glyphs, and those under a picture, are the ones whose box
-    reaches into the part of the page that shows (a CropBox can cut text off).
-    A glyph is under when its origin lies inside the box of a picture whose
-    step comes after every span that draws it. The trace's ``seqno`` and the
-    position in ``get_bboxlog()`` count the same drawing steps, and both give
-    positions in the same frame (the page before any rotation, shifted by its
-    CropBox).
+    A space is no glyph here: it shows nothing and hides nothing. A glyph is
+    hidden when its span is invisible (render mode 3, or no opacity at all).
+    Hidden glyphs are counted wherever they stand and are never matched against
+    visible ones: text extraction takes in a glyph that only reaches into the
+    page, two fonts can give two characters one glyph number at one place, and
+    a refused page costs one look at its image. A visible glyph is counted
+    once, by its font, character and place, since text drawn with fill and
+    stroke comes twice in the trace; it is one of the page's glyphs when its box
+    reaches into the part of the page that shows (a CropBox can cut text off),
+    and under when its origin lies inside the box of a picture whose step comes
+    after every span that draws it. The trace's ``seqno`` and the position in
+    ``get_bboxlog()`` count the same drawing steps, and both give positions in
+    the same frame (the page before any rotation, shifted by its CropBox).
     """
     width, height = _size(page)
-    seen: dict[tuple, tuple[bool, int, bool]] = {}  # (glyph, origin) -> (hidden so far, last step that draws it, on the page)
+    hidden = 0
+    seen: dict[tuple, tuple[int, bool]] = {}  # (font, character, glyph, origin) -> (last step that draws it, on the page)
     for span in page.get_texttrace():
         invisible = span["type"] == _INVISIBLE or span.get("opacity", 1) == 0
         for code, glyph, origin, box in span["chars"]:
             if code > 0 and chr(code).isspace():
                 continue  # a space holds no reading: some word processors write theirs with no opacity
+            if invisible:
+                hidden += 1
+                continue
             shows = box[2] > 0 and box[0] < width and box[3] > 0 and box[1] < height
-            hidden, last, on = seen.get((glyph, origin), (True, -1, False))
-            seen[(glyph, origin)] = (hidden and invisible, max(last, span["seqno"]), on or shows)
-    if not seen:
-        return 0, 0, 0
+            key = (span.get("font"), code, glyph, origin)
+            last, on = seen.get(key, (-1, False))
+            seen[key] = (max(last, span["seqno"]), on or shows)
     pictures = [(step, pymupdf.Rect(box)) for step, (kind, box) in enumerate(page.get_bboxlog())
-                if kind in _IMAGE_STEPS]
+                if kind in _IMAGE_STEPS] if seen else []
 
     def under(origin, last) -> bool:
         x, y = origin
         return any(step > last and box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1 for step, box in pictures)
 
-    hidden = sum(1 for h, _, _ in seen.values() if h)
-    count = sum(1 for _, _, on in seen.values() if on)
-    covered = sum(1 for (_, origin), (h, last, on) in seen.items() if on and not h and under(origin, last))
+    count = sum(1 for _, on in seen.values() if on)
+    covered = sum(1 for (_, _, _, origin), (last, on) in seen.items() if on and under(origin, last))
     return count, hidden, covered
 
 

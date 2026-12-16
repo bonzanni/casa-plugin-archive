@@ -138,10 +138,30 @@ def test_any_hidden_glyph_refuses_the_whole_page(hidden, shown):
 
 
 @pytest.mark.parametrize("mode", [0, 1, 2], ids=["fill", "stroke", "fill-and-stroke"])
-def test_a_glyph_drawn_with_fill_and_stroke_is_hidden_only_where_every_drawing_of_it_is(mode):
-    # The same text drawn once invisibly and once visibly at the same place is shown.
+def test_an_invisible_glyph_refuses_the_page_also_where_the_same_text_is_drawn_visibly(mode):
+    # Invisible glyphs are not matched against visible ones: two fonts can give two different
+    # characters one glyph number at one place. No page of the archives measured draws text both ways.
     c = _convert(raw_pdf([(300, 800, 0, _text("Invoice 1234567890", mode=3) + _text("Invoice 1234567890", mode=mode))]))
-    assert _states(c) == ["text"] and "Invoice" in c.text_copy.pages[0].body
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+
+
+def test_an_invisible_character_of_another_font_at_the_place_of_a_visible_one_refuses_the_page():
+    doc = pymupdf.open()
+    page = doc.new_page(width=300, height=200)
+    page.insert_text((20, 60), "Total:")
+    page.insert_text((70, 60), "\u00a3", fontname="helv")
+    page.insert_text((70, 60), "\u00a1", fontname="symb", render_mode=3)
+    page.insert_text((90, 60), "500")
+    c = _convert(fixtures._doc_bytes(doc))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+
+
+def test_the_pages_glyphs_are_those_that_reach_into_it_from_any_side():
+    # Counted directly: a first letter whose origin is left of the page, or under it, still reaches in.
+    for content, glyphs in ((fixtures.line("Total 900", 50, x=-3, size=12), 8), (fixtures.line("Total 900", -3, size=12), 8),
+                            (fixtures.line("Total 900", 50, x=-300, size=12), 0), (fixtures.line("Total 900", 50), 8)):
+        doc = pymupdf.open(stream=raw_pdf([(200, 100, 0, content)]), filetype="pdf")
+        assert pdf_text._glyphs(doc[0]) == (glyphs, 0, 0), content
 
 
 def test_a_page_drawn_with_fill_and_stroke_is_text():

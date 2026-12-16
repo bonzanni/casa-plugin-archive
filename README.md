@@ -54,6 +54,7 @@ Reading goes the other way: from the index, to the card, to the text copy or the
 ## Known limits
 
 - **`amd64` only,** because the PDF library ships compiled code.
+- **The agent that keeps an archive runs plugin 0.1.1 or later.** Version 0.1.0 kept a scanner's own reading of a page as that page's text; an agent still on it may read an archive and should not file into one.
 - **PDFs get a page-marked text copy; other files do not.** A photo, a Word file or a spreadsheet is filed and locked the same way, but its card says it has no text copy, and the assistant reads it through Drive as best it can.
 - **There is no OCR engine, and no machine's reading is kept.** A scanned page is read by the assistant itself from the page image. It can misread, so such a page is marked as read from its image, and answers that rest on it say so. Where the PDF stores text with a picture of the page (how scanners store their own reading), the plugin keeps none of it; it cannot tell every other way a PDF's text can differ from its picture, which is why the assistant looks at the pages it points out and goes by the picture.
 - **The assistant cannot open a text copy at its handoff path** with its own file tool (bonzanni/ha-casa-app#1804). It reads a text copy through Drive once it is uploaded, or a page at a time beside its image.

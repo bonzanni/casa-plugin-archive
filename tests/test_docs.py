@@ -482,3 +482,12 @@ def test_a_hash_hit_is_placed_by_a_search_limited_to_the_archive_not_by_walking_
     assert "Either way the stored text goes" in upgrade and "only an `original` entry must record its hash" in upgrade
     for text in (shared, look):
         assert "text copy" in text and "interrupted" in text
+
+
+def test_the_upgrade_replaces_the_baseline_copy_only_when_nothing_is_open_and_names_the_keepers_version():
+    upgrade = ref("changelog")
+    for words in ("is replaced last, and only when nothing is open", "the old copy stays",
+                  "the archive's keeper must run plugin 0.1.1 or later", "must not file into it"):
+        assert words in upgrade, words
+    readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "The agent that keeps an archive runs plugin 0.1.1 or later" in readme
