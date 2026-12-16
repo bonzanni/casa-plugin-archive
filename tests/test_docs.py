@@ -372,7 +372,7 @@ def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
     assert "## Upgrading an archive to the text of 2026-12-16" in changelog
     # The upgrade, in the design's terms: the exception for reasons 4 to 8 and pages left out on purpose.
-    for words in ("reasons 4 to 8 or in `small_images`", "A page left out on purpose", "`source_sha256`",
+    for words in ("reasons 4 to 8 or in `small_images`", "a page left out on purpose", "`source_sha256`",
                   "is reported, not compared with another file", "`_archive/baseline-v1.md` is replaced last",
                   "Line 3 of the GUIDE does not change"):
         assert words in changelog, words
@@ -478,4 +478,7 @@ def test_a_hash_hit_is_placed_by_a_search_limited_to_the_archive_not_by_walking_
         assert "not treated as a sister's" in text
     upgrade = ref("changelog")
     assert "not through the indexes" in upgrade and "`'{root id}' in ancestors and title = '_records'`" in upgrade
-    assert "Nor is a `scan` page: step 1 decides it" in upgrade
+    assert "The new run never gives `scan`, so it says nothing about a stored `scan` page" in upgrade
+    assert "Either way the stored text goes" in upgrade and "only an `original` entry must record its hash" in upgrade
+    for text in (shared, look):
+        assert "text copy" in text and "interrupted" in text

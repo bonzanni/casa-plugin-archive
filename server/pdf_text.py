@@ -168,31 +168,34 @@ def _covered_share(rects: list[pymupdf.Rect], page: pymupdf.Rect) -> float:
 
 
 def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
-    """(glyphs, hidden, under): how many glyphs the page draws, how many of them
-    only invisibly, and how many of the visible ones lie under a later picture.
+    """(glyphs, hidden, under): how many glyphs the page's text holds, how many
+    glyphs are drawn only invisibly, and how many of the visible ones lie under a
+    later picture.
 
     A glyph is counted once, by what it is and where it stands: text drawn with
     fill and stroke comes twice in the trace. A space is no glyph here: it shows
-    nothing and hides nothing. Only a glyph that stands on the
-    part of the page that shows counts (a CropBox can cut text off, and the
-    page's text does not hold it). It is hidden when every span that draws it
-    is invisible (render mode 3, or no opacity at all), and under when its origin lies inside the box of a
-    picture whose step comes after every span that draws it. The trace's
-    ``seqno`` and the position in ``get_bboxlog()`` count the same drawing
-    steps, and both give positions in the same frame (the page before any
-    rotation, shifted by its CropBox).
+    nothing and hides nothing. A glyph is hidden when every span that draws it
+    is invisible (render mode 3, or no opacity at all); hidden glyphs are
+    counted wherever they stand, since text extraction takes in a glyph that
+    only reaches into the page, and a refused page costs one look at its image.
+    The page's glyphs, and those under a picture, are the ones whose box
+    reaches into the part of the page that shows (a CropBox can cut text off).
+    A glyph is under when its origin lies inside the box of a picture whose
+    step comes after every span that draws it. The trace's ``seqno`` and the
+    position in ``get_bboxlog()`` count the same drawing steps, and both give
+    positions in the same frame (the page before any rotation, shifted by its
+    CropBox).
     """
     width, height = _size(page)
-    seen: dict[tuple, tuple[bool, int]] = {}  # (glyph, origin) -> (hidden so far, last step that draws it)
+    seen: dict[tuple, tuple[bool, int, bool]] = {}  # (glyph, origin) -> (hidden so far, last step that draws it, on the page)
     for span in page.get_texttrace():
         invisible = span["type"] == _INVISIBLE or span.get("opacity", 1) == 0
-        for code, glyph, origin, _ in span["chars"]:
+        for code, glyph, origin, box in span["chars"]:
             if code > 0 and chr(code).isspace():
                 continue  # a space holds no reading: some word processors write theirs with no opacity
-            if not (0 <= origin[0] <= width and 0 <= origin[1] <= height):
-                continue  # outside the part of the page that shows: get_text() gives no such text either
-            hidden, last = seen.get((glyph, origin), (True, -1))
-            seen[(glyph, origin)] = (hidden and invisible, max(last, span["seqno"]))
+            shows = box[2] > 0 and box[0] < width and box[3] > 0 and box[1] < height
+            hidden, last, on = seen.get((glyph, origin), (True, -1, False))
+            seen[(glyph, origin)] = (hidden and invisible, max(last, span["seqno"]), on or shows)
     if not seen:
         return 0, 0, 0
     pictures = [(step, pymupdf.Rect(box)) for step, (kind, box) in enumerate(page.get_bboxlog())
@@ -202,9 +205,10 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
         x, y = origin
         return any(step > last and box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1 for step, box in pictures)
 
-    hidden = sum(1 for h, _ in seen.values() if h)
-    covered = sum(1 for (_, origin), (h, last) in seen.items() if not h and under(origin, last))
-    return len(seen), hidden, covered
+    hidden = sum(1 for h, _, _ in seen.values() if h)
+    count = sum(1 for _, _, on in seen.values() if on)
+    covered = sum(1 for (_, origin), (h, last, on) in seen.items() if on and not h and under(origin, last))
+    return count, hidden, covered
 
 
 def _size(page: pymupdf.Page) -> tuple[float, float]:
@@ -250,11 +254,7 @@ def _reads_oddly(text: str) -> bool:
 
 def _hidden(doc: pymupdf.Document, widget) -> bool:
     """The form field's annotation carries the Hidden flag: the page does not show it."""
-    if widget.xref > 0:
-        kind, value = doc.xref_get_key(widget.xref, "F")
-        flags = int(value) if kind == "int" else 0
-    else:  # a field written into the page's own dictionary has no object to look the flag up in
-        flags = getattr(getattr(widget, "_annot", None), "flags", 0) or 0
+    flags = getattr(getattr(widget, "_annot", None), "flags", 0) or 0
     return bool(flags & pymupdf.PDF_ANNOT_IS_HIDDEN)
 
 

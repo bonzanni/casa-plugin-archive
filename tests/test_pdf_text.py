@@ -914,11 +914,25 @@ def test_text_outside_the_part_of_the_page_that_shows_does_not_count():
     assert _states(whole) == ["text"] and whole.why[0]["reason"] == pdf_text.REASONS[1]
 
 
-def test_hidden_text_outside_the_part_of_the_page_that_shows_refuses_nothing():
-    content = fixtures.clauses(5) + _right_side(3, mode=3)
-    c = _convert(raw_pdf([(600, 800, 0, content)], page=_TWO_UP))
-    body = c.text_copy.pages[0].body
-    assert _states(c) == ["text"] and body.startswith("00 The parties") and "does not show" not in body
+def test_hidden_text_refuses_the_page_wherever_it_stands():
+    # Text extraction takes in a glyph that only reaches into the page, so where a hidden
+    # glyph stands is not asked: the page is read from its image.
+    below_the_edge = fixtures.line("Visible normal text", 25) + fixtures.line("HIDDEN OCR HERE", -5, mode=3, size=12)
+    c = _convert(raw_pdf([(200, 100, 0, below_the_edge)]))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
+    cropped = fixtures.line("Invoice", 160) + fixtures.line("EUR 590", 99, mode=3, size=12)
+    c = _convert(raw_pdf([(200, 200, 0, cropped)], page="/CropBox [10 100 180 190]"))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+    far_off = fixtures.clauses(5) + _right_side(3, mode=3)
+    assert _states(_convert(raw_pdf([(600, 800, 0, far_off)], page=_TWO_UP))) == ["unreadable"]
+
+
+def test_a_glyph_that_reaches_into_the_page_counts_as_its_text():
+    # Five lines whose baseline is just under the bottom edge are in the page's text; a picture drawn
+    # over them afterwards puts all of the page's text under it.
+    lines = "".join(fixtures.line(f"{n:02d} The parties agree to the terms below and sign", -3, x=20 + n * 0, size=12) for n in range(1))
+    c = _convert(raw_pdf([(600, 800, 0, lines + fixtures.picture(0, -20, 600, 400))]))
+    assert c.text_copy.pages[0].state == "unreadable" and c.text_copy.pages[0].body == ""
 
 
 def test_text_drawn_with_no_opacity_is_hidden_text():
@@ -958,3 +972,13 @@ def test_a_space_nobody_sees_hides_nothing():
     assert _states(c) == ["text"] and c.look_at == [] and "Statement of account" in c.text_copy.pages[0].body
     invisible = _convert(raw_pdf([(600, 800, 0, fixtures.clauses(5) + fixtures.line("   ", 200, mode=3))]))
     assert _states(invisible) == ["text"] and invisible.look_at == []
+
+
+def test_a_hidden_flag_kept_in_an_object_of_its_own_still_hides_the_field():
+    doc = pymupdf.open(stream=form_pdf({"secret": "SECRET"}), filetype="pdf")
+    widget = next(doc[0].widgets())
+    flag = doc.get_new_xref()
+    doc.update_object(flag, "2")
+    doc.xref_set_key(widget.xref, "F", f"{flag} 0 R")
+    c = _convert(fixtures._doc_bytes(doc))
+    assert "SECRET" not in c.text_copy.pages[0].body and c.look_at == [1]
