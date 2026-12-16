@@ -349,3 +349,8 @@ def test_file_entries_are_numbered_as_written():
 def test_vocab_names_every_field_of_the_baseline_table_once():
     assert not set(vocab.ONE_VALUE) & set(vocab.LIST_FIELDS)
     assert set(vocab.REQUIRED) - {"files"} <= set(vocab.ONE_VALUE)
+
+
+def test_the_bad_name_message_uses_the_skills_placeholder_notation():
+    message = check_card(card(), "wrong.pdf")[0].message
+    assert "{date}_{slug}_{id}.md" in message and "<" not in message

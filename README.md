@@ -1,6 +1,6 @@
 # casa-plugin-archive
 
-Lets the assistant (Casa's resident, or a specialist) keep a document archive for you in Google Drive. You hand it a document and it is filed: the original is kept and locked, a short record card says what the document is, and an index lists it. You get one short message back, saying where it went. Ask a question later and the answer cites the document and the page, and says so when it rests on a scanned page that could be misread.
+Lets the assistant keep a document archive for you in Google Drive. The assistant is a Casa agent: the resident (the main assistant, the one you talk to) or a specialist (an agent the resident hands focused work to). You hand it a document and it is filed: the original is kept and locked, a short record card says what the document is, and an index lists it. You get one short message back, saying where it went. Ask a question later and the answer cites the document and the page, and says so when it rests on a scanned page that could be misread.
 
 The plugin is a skill plus six small tools. The skill tells the assistant how an archive is laid out and how to file, read and tidy it. The tools do the mechanical parts: reading a PDF, showing a page, and checking the cards the assistant writes. The plugin never touches Drive itself; the assistant reaches Drive through the Google Drive plugin.
 
@@ -16,21 +16,21 @@ No setup: no credentials, no sign-in, no environment variables to configure.
 
 There are two ways.
 
-**For the resident:** ask the assistant, for example: *"Install the archive plugin from bonzanni/casa-plugin-archive for the assistant."* The configurator installs the latest release and assigns it.
+**For the resident:** ask the assistant, for example: *"Install the archive plugin from bonzanni/casa-plugin-archive for the assistant."* The configurator (the Casa agent that changes Casa's own settings, plugins included) installs the plugin and assigns it.
 
-**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (the release tag, `v0.1.0`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist.
+**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.1.0`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist.
 
 Either way, the agent also needs the Drive plugin, as above.
 
 ## How it is used
 
-An archive is a folder in Drive with a `GUIDE.md`, an `INDEX.md` for each section, and a `_records/` folder of record cards. One agent, named in the `GUIDE.md`, is the keeper: it files, and every other agent only reads.
+An archive is a folder in Drive with a `GUIDE.md`, an `INDEX.md` for each section, and a `_records/` folder of record cards. One agent, named in the `GUIDE.md`, is the archive's keeper: the only agent that files into it, edits it and tidies it. Every other agent only reads.
 
 Filing starts when you ask for it, in your own words. A file sent in chat with no message starts nothing. When you do ask, the keeper:
 
 1. **Takes the document in.** It copies the file to the archive's `_inbox/` folder on Drive.
 2. **Reads it.** It makes a text copy of the PDF, page by page, and looks at the pages that need a look: scans, or pages where the text came out wrong. It works out what the document is: title, date, type, section.
-3. **Files and locks the original.** The original is renamed to `<date>_<slug>_<id>.pdf` (for example `2026-06-30_share-purchase-agreement_th-91be07.pdf`), moved into its section and made read-only. It is never changed or deleted afterwards.
+3. **Files and locks the original.** The original is renamed to its date, a short name and its id (for example `2026-06-30_share-purchase-agreement_th-91be07.pdf`), moved into its section and made read-only. It is never changed or deleted afterwards.
 4. **Writes the rest.** The text copy, the record card, the new row in the section's `INDEX.md` and one line in the month's log. The card is checked by the plugin before it is saved.
 5. **Tells you, once, briefly.** For example: *"Filed: Share purchase agreement, Test Holding B.V. → 50-Contracts (2 pages). p.2 is faint: the date reads 30 June but could be 3 June."*
 
@@ -87,4 +87,4 @@ python scripts/check_tracked_files.py
 
 The second command fails if a PDF or image file is tracked anywhere outside `server/vendor/` (by extension or by its first bytes). Test documents are generated in `tests/fixtures.py`, so a tracked one is most likely a real document committed by accident. It does not check text files for personal data.
 
-CI runs both on every pull request and push to main. On a push to main that passes, it publishes `v<version>` from `.claude-plugin/plugin.json` as the latest GitHub release and creates the tag at that commit. Bumping the version and merging it to main is the whole release procedure; an unchanged version does nothing.
+CI runs both on every pull request and push to main. On a push to main that passes, it publishes the version in `.claude-plugin/plugin.json` as the latest GitHub release, under a tag made of `v` and that version (for example `v0.1.0`), which it creates at that commit. Bumping the version and merging it to main is the whole release procedure; an unchanged version does nothing.

@@ -143,3 +143,7 @@ def test_too_big_measures_the_stored_bytes_not_the_text_after_escapes():
     assert codes(text) == []
     found = [f for f in check_index(stored) if f.code == "too_big"]
     assert len(found) == 1 and str(len(stored.encode())) in found[0].message
+
+def test_the_no_title_message_uses_the_skills_placeholder_notation():
+    message = check_index(index_with(rows=2).replace("# 50-Contracts", "50-Contracts", 1))[0].message
+    assert "# {folder name}" in message and "<" not in message

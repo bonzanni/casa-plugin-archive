@@ -236,6 +236,15 @@ def test_set_page_text_gives_the_page_count(copy_path):
     assert "2 pages" in one_sentence(str(e.value))
 
 
+def test_a_blank_page_is_written_as_the_skill_says(handoff):
+    pdf = put(handoff, "doc.pdf", text_pdf(["Voorzijde", "", "Slot"]))
+    r = json.loads(pdf_to_text(pdf, "th-1", "_inbox/doc.pdf"))
+    assert r["text_status"] == "partial" and r["look_at"] == [2]
+    r = json.loads(set_page_text(r["text_path"], page=2, text="(blank page)", state="scan"))
+    assert r["text_status"] == "scan" and r["unreadable"] == []
+    assert page_image(pdf, 2, r["text_path"])[1] == "[p.2 | scan]\n\n(blank page)"
+
+
 @pytest.mark.parametrize("args", [
     {},
     {"record_id": "th-1"},

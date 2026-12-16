@@ -148,6 +148,44 @@ def test_the_changelog_lists_the_first_version():
     assert vocab.BASELINE in ref("changelog")
 
 
+def test_a_local_kind_of_document_is_other_with_a_type_note():
+    # The type list is closed: the texts an operator approves may not invite a value check refuses.
+    assert [f.code for f in check_card(card(type="lease"))] == ["bad_value:type"]
+    assert check_card(card(type="other", type_note="lease")) == []
+    for name in ("guide-template", "define-archive"):
+        text = ref(name)
+        assert "`type_note`" in text and "`other`" in text, name
+        assert "local document types" not in text.lower(), name
+    assert "local types" not in ref("baseline-v1")
+
+
+def test_an_empty_index_as_define_archive_describes_it_takes_the_first_row():
+    separator = "|---|---|---|---|---|---|---|"
+    assert f"`{separator}`" in ref("define-archive")
+    empty = index_with(rows=0)
+    assert check_index(empty) == [] and empty.count(separator) == 1
+
+
+def test_placeholders_are_one_notation_and_each_file_says_what_it_means():
+    # A part in curly brackets stands for a value. Angle brackets are refused by
+    # Casa's install scan (tests/test_markers.py), so none may come back.
+    readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
+    texts = {"README.md": readme, "SKILL.md": read("SKILL.md"), **{n: ref(n) for n in references.NAMES}}
+    for name, text in texts.items():
+        assert not re.search(r"<[A-Za-z]", text), name
+        if re.search(r"\{[^{}\n]+\}", text):
+            assert "curly brackets" in text, f"{name} uses a placeholder without saying what it means"
+            assert text.index("curly brackets") < text.index("{") + 400, name
+    for name in ("SKILL.md", "baseline-v1", "guide-template", "readme-template"):
+        assert "curly brackets" in texts[name], name
+    assert "{date}_{slug}_{id}" in texts["SKILL.md"] and "{date}_{slug}_{id}" in texts["baseline-v1"]
+
+
+def test_the_skill_says_how_to_write_a_blank_page_and_end_a_log_line():
+    text = read("SKILL.md")
+    assert "`(blank page)`" in text and "line break" in text
+
+
 def test_readme_names_every_tool_and_the_limits():
     readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
     for tool in TOOLS:

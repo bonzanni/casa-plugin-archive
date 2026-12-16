@@ -1,39 +1,39 @@
-# GUIDE: <archive name>
+# GUIDE: {archive name}
 
 Follows baseline: casa-archive v1
 
-<!-- Template. Replace every <...>, delete the lines that do not apply, and delete this comment. Keep line 3 exactly as it is: agents read the baseline version from it. Keep the finished GUIDE under 150 lines. -->
+<!-- Template. A part in curly brackets, such as {archive name}, says what to write in its place: replace every one, brackets included. Delete the lines that do not apply, and delete this comment. Keep line 3 exactly as it is: agents read the baseline version from it. Keep the finished GUIDE under 150 lines. -->
 
 These are the rules of this archive. An agent reads this file before it reads or files anything here. Where it differs from the baseline (`_archive/baseline-v1.md`), this file wins, except on the four floors at the end.
 
 ## The archive
 
-- Owner: <the person or company whose documents these are>
-- Keeper: <agent name>. The keeper files, edits and tidies; every other agent only reads, and hands a document for this archive to the keeper.
-- Id prefix: `<th>`
-- Holds: <which documents belong here>
-- Does not hold: <which do not, and where those go>
-- Place: <where the root folder is in Drive>. Can also be read by: <who>
-- Inbox: the keeper files what is in `_inbox/` <when the operator asks | every <day>>
-- Approved by the operator on <YYYY-MM-DD>
+- Owner: {the person or company whose documents these are}
+- Keeper: {agent name}. The keeper files, edits and tidies; every other agent only reads, and hands a document for this archive to the keeper.
+- Id prefix: `{prefix, for example th}`
+- Holds: {which documents belong here}
+- Does not hold: {which do not, and where those go}
+- Place: {where the root folder is in Drive}. Can also be read by: {who}
+- Inbox: the keeper files what is in `_inbox/` {when: "when the operator asks", or a day, such as "every Monday"}
+- Approved by the operator on {YYYY-MM-DD}
 
 ## Sections
 
-| Folder | <Name in the owner's language> | Holds |
+| Folder | {Name in the owner's language} | Holds |
 |---|---|---|
-| `10-<Name>` | <name> | <what goes here> |
-| `90-Matters` | <name> | Deals, disputes and projects, one folder each |
+| `10-{Name}` | {name} | {what goes here} |
+| `90-Matters` | {name} | Deals, disputes and projects, one folder each |
 
-Retired section codes, never used again: <none>
+Retired section codes, never used again: {none}
 
 ## Local rules
 
 Each with its reason.
 
-- Local document types: <none>
-- Local card fields: <for example: contracts carry `notice_period` and `governing_law`, because renewals are tracked from the cards>
-- Local retention, which may only be longer than the baseline's: <for example: `deal-20y` for the sale of Target B.V., because warranty claims can come late>
-- Other differences from the baseline: <none>
+- Kinds of document the baseline's `type` list does not name, each filed as type `other` with a `type_note` that says what it is (the list is closed: `check` refuses any other `type`): {none, or for example: `type_note` "lease" for leases, because the list has no value for them}
+- Local card fields: {none, or for example: contracts carry `notice_period` and `governing_law`, because renewals are tracked from the cards}
+- Local retention, which may only be longer than the baseline's: {none, or for example: `deal-20y` for the sale of Target B.V., because warranty claims can come late}
+- Other differences from the baseline: {none}
 
 ## Floors
 
@@ -48,4 +48,4 @@ No rule in this file can change these four.
 
 Every change is proposed to the operator first and gets a line here and in the log.
 
-- <YYYY-MM-DD>: first version
+- {YYYY-MM-DD}: first version

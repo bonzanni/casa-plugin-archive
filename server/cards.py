@@ -381,7 +381,7 @@ def _original_complete(entry: dict) -> bool:
 
 def _name_findings(header: dict, file_name: str) -> list[Finding]:
     name = file_name.replace("\\", "/").rsplit("/", 1)[-1]
-    form = "<YYYY-MM-DD or undated>_<slug>_<id>.md, slug of a-z 0-9 - (at most 40)"
+    form = "{date}_{slug}_{id}.md: the date as YYYY-MM-DD or \"undated\", a slug of a-z 0-9 - (at most 40), the id"
     parts = name[:-3].split("_") if name.endswith(".md") else []
     if len(parts) != 3:
         return [_problem("bad_name", f"file name {name!r} must be {form}")]

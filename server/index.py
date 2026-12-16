@@ -96,7 +96,7 @@ def check_index(text: str) -> list[Finding]:
     out: list[Finding] = []
     first = next((l for l in lines if l.strip()), "")
     if not first.startswith("# "):
-        out.append(problem("no_title", "the first line must be a title: \"# <folder name>\""))
+        out.append(problem("no_title", "the first line must be a title: \"# {folder name}\""))
 
     stated = None
     for line in lines:

@@ -19,7 +19,7 @@ Draft from what you find, and ask only what you cannot find. The operator should
 3. **Sections**, in the owner's vocabulary. Numbered folders (`10-Corporate`), about ten at the root, at most three levels deep, year folders where a section is yearly, and `90-Matters` for deals, disputes and projects that start and end. Two starting points, to cut to what the documents show:
    - a company: `10-Corporate`, `20-Annual-accounts`, `30-Tax`, `40-Banking-finance`, `50-Contracts`, `60-Participations`, `70-Advice-correspondence`, `80-Insurance`, `90-Matters`;
    - a person: `10-Identity-civil`, `20-Estate`, `30-Property-mortgage`, `40-Banking-investments`, `50-Insurance-pensions`, `60-Tax`, `70-Work-income`, `80-Contracts-subscriptions`, `90-Matters`.
-4. **Local rules.** Extra card fields a section needs (a contract's `notice_period`), local document types, and local retention. Retention may only be longer than the baseline's, never shorter. Give each local rule its reason, so a later reader can tell whether it still applies.
+4. **Local rules.** Extra card fields a section needs (a contract's `notice_period`), kinds of document the baseline's `type` list does not name, and local retention. A local kind is not a new `type` value: the list is closed and `check` refuses any other value, so such a document is filed as `other` with a `type_note` saying what it is, and the GUIDE lists the notes in use. Retention may only be longer than the baseline's, never shorter. Give each local rule its reason, so a later reader can tell whether it still applies.
 5. **The keeper.** The one agent that files, edits and tidies this archive, chosen from the agents installed now. It must be able to write to Drive. Every other agent reads.
 6. **The place.** The archive's root folder in Drive, and who else may read it. Sharing is the operator's to approve; you do not widen it on your own.
 7. **The inbox.** Whether the keeper looks in `_inbox/` on a schedule (and how often), or only when the operator asks. If the keeper cannot schedule its own work, say so: then the sweep happens when the operator asks, or an agent that can schedule sets a reminder.
@@ -35,7 +35,7 @@ When the operator has approved, build the empty archive with Drive `create_file`
 
 - the root folder, with `README.md`, `GUIDE.md` and the root `INDEX.md` (the map of sections);
 - `_inbox/` and `00-Notes/`;
-- each section folder, with `_records/` and an `INDEX.md` that has its title, the `Generated from` line with `0 records`, and the header row (`baseline-v1` shows the form; run `check` on it);
+- each section folder, with `_records/` and an `INDEX.md` that has its title, the `Generated from` line with `0 records`, the header row, and under it the separator line `|---|---|---|---|---|---|---|`, which the first filing needs to find (`baseline-v1` shows the form; run `check` on it);
 - `_archive/` with `baseline-v1.md`, which is the text `read_reference` gives for `baseline-v1`, word for word, and `log/` with the month's first line (`guide`, "archive defined, approved by the operator").
 
 Then tell the operator, briefly, that the archive is ready and how to add a document.
