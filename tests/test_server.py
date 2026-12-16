@@ -152,6 +152,30 @@ def test_the_pdf_to_text_description_names_added_marks_and_rotated_pages_and_say
         assert words in text, words
 
 
+def _description(fn) -> str:
+    return " ".join(inspect.getdoc(fn).split())
+
+
+def test_the_set_page_text_description_says_what_scan_means():
+    text = _description(set_page_text)
+    assert '"scan": you read this page from its image' in text
+    assert "never a machine's reading" in text
+
+
+def test_the_index_row_description_takes_the_whole_card():
+    assert "the whole card text" in _description(index_row)
+
+
+def test_the_check_description_names_the_history_and_the_index_warnings():
+    text = _description(check)
+    for words in ("without its History", "indented", "a second separator line", "without its opening |"):
+        assert words in text, words
+
+
+def test_the_read_reference_description_names_the_dated_baseline_text():
+    assert "what to do in an archive filed under an earlier text" in _description(read_reference)
+
+
 def test_every_description_names_each_parameter():
     served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
     for fn in TOOLS:

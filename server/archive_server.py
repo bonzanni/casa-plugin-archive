@@ -170,9 +170,11 @@ def _reply(data: dict) -> str:
 @_tool
 def read_reference(name: str) -> str:
     """Read one of the archive skill's reference files, by name. Use it when the
-    skill tells you to open a reference: the full baseline rules, how to define a
-    new archive, the GUIDE.md and README.md templates, the baseline changelog, or
-    how to convert a legacy archive.
+    skill tells you to open a reference: the full baseline rules (their text is
+    dated), how to define a new archive, the GUIDE.md and README.md templates,
+    the baseline changelog (what each revision of the text changed, and what to
+    do in an archive filed under an earlier text), or how to convert a legacy
+    archive.
 
     Arguments:
     - name: one of "baseline-v1", "define-archive", "guide-template",
@@ -313,7 +315,7 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
     to the handoff folder and returns its path; the one you passed is left as it
     was, so always continue with the path this returns.
 
-    1. Write your reading of one page: pass page, text and state.
+    1. Write one page as you read it from its image: pass page, text and state.
     2. Give the text copy its final record: pass record_id and source_path (after
        you have decided the record's id and filed the original).
     Any other combination is refused.
@@ -322,10 +324,12 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
     - text_path: the handoff path of the text copy, as pdf_to_text or an earlier
       set_page_text returned it.
     - page: the page number, counting from 1.
-    - text: the page's text as you read it from page_image; it replaces the
-      page's text. May be empty for an unreadable page.
-    - state: "scan" when you read the page from its image, or "unreadable" when
-      you could not read it.
+    - text: the page's words as you read them from page_image, the whole page;
+      it replaces the page's text. May be empty for an unreadable page.
+    - state: "scan": you read this page from its image (never a machine's
+      reading: not a scanner's text layer, not OCR, not Drive's reading of the
+      PDF). "unreadable": you could not read the page from its image; text is
+      then empty or incomplete.
     - record_id: the record's final id; written into the text copy's header.
     - source_path: the original's final path in the archive (for example
       "30-Tax/2025/2025-03-12_aanslag_th-7c21e4.pdf"); written into the header,
@@ -386,10 +390,14 @@ def check(text: str, file_name: str | None = None) -> str:
     and no YAML anchor or alias is used, required fields are present, each field
     has its shape (one value, or a list of values), every file entry has a role
     and a path that ends in the file's name, vocabulary values are valid, the id
-    is well formed and matches the file name, and the card's size. For an index:
-    the header row with its separator line, row and size limits, broken cells,
-    duplicate ids. Backslash escapes that Google Docs adds are read as the
-    character they escape.
+    is well formed and matches the file name, and the card's size without its
+    History (a warning). For an index: the header row with its separator line,
+    row and size limits, broken cells, duplicate ids, a stale record count (a
+    warning), and lines Markdown shows otherwise than they are read (warnings):
+    a table line indented with a tab or four spaces, a second separator line
+    directly under the first, and a row under the table without its opening |.
+    Backslash escapes that Google Docs adds are read as the character they
+    escape.
 
     Arguments:
     - text: the full text of the card or the INDEX.md.
@@ -427,7 +435,8 @@ def index_row(card: str) -> str:
     add or update a row, so the row always says exactly what the card says.
 
     Arguments:
-    - card: the full text of the record card.
+    - card: the whole card text, the yaml header and the body under it, as it
+      is or will be stored; not the header alone.
 
     Returns the row as one line of plain text, ready to put in the INDEX.md
     table. A card with problems has no row: the refusal names the problems; run
