@@ -138,8 +138,9 @@ def test_the_code_knows_the_shape_of_every_field_in_the_baseline_table():
     for name in vocab.LIST_FIELDS + ("role", "path", "text_status"):
         assert f"`{name}`" in check, name
     for words in ("anchor or alias", "separator line directly under", "rows directly under that with no line between them",
-                  "every row starting and ending with `|` and holding seven cells"):
+                  "every row ending with `|` and holding seven cells"):
         assert words in check, words
+    assert "starting and ending" not in check       # a row without its opening `|` is not reported
     # The text copy's `source` is not kept up to date after a move: the card's path is.
     assert "the original's path when the copy was filed; after a move, the card's path is the current one" in text
 
@@ -226,6 +227,17 @@ def test_a_page_with_form_fields_is_worth_a_look_and_the_texts_say_so():
     assert "filled form fields" not in everything.lower()
     about_forms = next(line for line in ref("baseline-v1").splitlines() if "`Form fields:`" in line)
     assert "a page with a form field is always in `look_at`" in about_forms
+
+
+def test_the_texts_name_added_marks_and_rotated_pages_and_say_look_at_is_a_hint():
+    form_fields = next(line for line in ref("baseline-v1").splitlines() if "`Form fields:`" in line)
+    pages = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Pages.**"))
+    for name, text in (("baseline-v1", form_fields), ("SKILL.md", pages)):
+        for words in ("added to", "rotated", "`look_at` is a hint", "drawn into the page itself"):
+            assert words in text, (name, words)
+    assert "reads oddly" in pages
+    rule = next(line for line in ref("migrate-legacy").splitlines() if line.startswith("3. "))
+    assert "added to" in rule and "rotated" in rule
 
 
 def test_migrate_legacy_goes_by_a_pages_state_not_by_look_at():

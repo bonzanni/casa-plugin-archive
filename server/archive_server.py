@@ -217,9 +217,13 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
     - look_at: page numbers worth looking at with page_image: pages with no
       text; scans (a page that is mostly an image, or whose text is a scanner's
       invisible layer), which are marked "scan"; and pages still marked as text
-      that carry a sizeable image (it may hold words the text lacks) or form
-      fields (not every choice reaches the text), or that the PDF library could
-      not read cleanly. A hint, not a verdict.
+      that carry a sizeable image (it may hold words the text lacks), form
+      fields (not every choice reaches the text) or a mark or note added to the
+      page (a pen mark is not in the text), that the PDF stores rotated (a table
+      on such a page can come out in the wrong order), or that the PDF library
+      could not read cleanly. A hint, not a complete list: a page not on it can
+      still show something its text lacks, such as a mark drawn into the page
+      itself, so also look at a page whose text reads oddly.
 
     It does not read scanned pages: it has no OCR. For each page in look_at, look
     at it with page_image and write what you read with set_page_text. It never

@@ -145,6 +145,12 @@ def test_the_pdf_to_text_description_lists_any_page_with_form_fields():
     assert "filled form fields" not in text and "form fields" in text
 
 
+def test_the_pdf_to_text_description_names_added_marks_and_rotated_pages_and_says_the_list_is_a_hint():
+    text = " ".join(inspect.getdoc(pdf_to_text).split())
+    for words in ("added to the page", "rotated", "A hint, not a complete list", "drawn into the page itself", "reads oddly"):
+        assert words in text, words
+
+
 def test_every_description_names_each_parameter():
     served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
     for fn in TOOLS:
