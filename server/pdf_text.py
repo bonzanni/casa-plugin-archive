@@ -1,8 +1,9 @@
 """PDF to a page-marked text copy, and page images, with PyMuPDF.
 
 ``convert`` turns a PDF into a ``TextCopy`` and lists the pages worth looking
-at as images; ``render_page`` draws one page as a PNG. Both take bytes and
-return values: no file or handoff I/O here.
+at as images; ``render_page`` draws one page, or its top or bottom half, as
+large as a model takes an image in. Both take bytes and return values: no
+file or handoff I/O here.
 
 The state of a page, decided in ``_state`` and nowhere else, in this order:
 
@@ -38,6 +39,7 @@ keeps the order the PDF itself gives its text, without the sort's layout.
 from __future__ import annotations
 
 import hashlib
+import math
 import unicodedata
 from dataclasses import dataclass
 
@@ -72,8 +74,18 @@ BREAK_EVERY = 25
 UNKNOWN_SHARE = 0.05
 _INVISIBLE = 3  # the "type" of a get_texttrace() span drawn in render mode 3
 _IMAGE_STEPS = ("fill-image", "fill-imgmask")  # get_bboxlog() steps that draw a picture; the second is a one-bit stencil
-DPI = 150
-MAX_SIDE = 2000  # pixels
+# A page image is as large as current Claude models take one in without
+# scaling it down: at most MAX_SIDE pixels on its long side and MAX_TILES
+# visual tokens, ceil(w/28) * ceil(h/28). Never finer than the page needs:
+WHOLE_DPI = 200  # a whole page
+PART_DPI = 300  # its top or bottom half, for small print and a second reading of a figure
+MAX_SIDE = 2576
+MAX_TILES = 4784
+_TILE = 28
+MAX_BYTES = 3_500_000  # under the 5 MB base64 limit of the strictest API route
+PARTS = ("top", "bottom")
+_OVERLAP = 0.1  # the band of the page's height the two halves share: each reaches half of it past the middle
+_JPEG_QUALITY = 90
 
 # Form-field values that mean "not filled in". A box that is not ticked reads
 # "Off"; in a text field "Off" is something a person typed.
@@ -295,15 +307,66 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
     return Converted(TextCopy(header, pages), digest, len(pdf), look_at, why, small)
 
 
-def render_page(pdf: bytes, page: int) -> bytes:
-    """Page ``page`` (from 1) as a PNG at 150 dpi, scaled down so the long side is at most 2000 px."""
+def _fits(width: int, height: int) -> bool:
+    return max(width, height) <= MAX_SIDE and math.ceil(width / _TILE) * math.ceil(height / _TILE) <= MAX_TILES
+
+
+def _zoom(area: pymupdf.Rect, dpi: int) -> float:
+    """The largest zoom up to ``dpi`` at which ``area`` comes out inside the limits."""
+    def fits(zoom: float) -> bool:
+        return _fits(math.ceil(area.width * zoom), math.ceil(area.height * zoom))  # a pixel more, not less
+
+    zoom = dpi / 72
+    if fits(zoom):
+        return zoom
+    low, high = 0.0, zoom
+    for _ in range(40):
+        middle = (low + high) / 2
+        low, high = (middle, high) if fits(middle) else (low, middle)
+    return low
+
+
+def _area(page: pymupdf.Page, part: str | None) -> pymupdf.Rect:
+    """The whole page, or its top or bottom half, as the page shows; the two halves share a tenth of it.
+
+    ``page.rect`` is the page as it shows (rotation and CropBox applied), and
+    ``get_pixmap`` takes its ``clip`` in that frame.
+    """
+    shown = page.rect
+    if part is None:
+        return shown
+    reach = shown.height * (0.5 + _OVERLAP / 2)
+    if part == "top":
+        return pymupdf.Rect(shown.x0, shown.y0, shown.x1, shown.y0 + reach)
+    return pymupdf.Rect(shown.x0, shown.y1 - reach, shown.x1, shown.y1)
+
+
+def render_page(pdf: bytes, page: int, part: str | None = None) -> tuple[bytes, str]:
+    """Page ``page`` (from 1), or its ``part`` ("top" or "bottom"), as image bytes and their type ("png" or "jpeg").
+
+    As large as the limits allow, up to WHOLE_DPI for a page and PART_DPI for a
+    half, measured on the pixmap itself. At most MAX_BYTES: a PNG, else a JPEG,
+    else both again at three quarters of the scale, until one fits.
+    """
+    if part is not None and part not in PARTS:
+        raise PdfError("bad_part", 'part must be "top" or "bottom", or left out for the whole page.')
     doc = _open(pdf)
     try:
         if not 1 <= page <= doc.page_count:
             raise PdfError("no_such_page", f"This PDF has {doc.page_count} page{'' if doc.page_count == 1 else 's'}; there is no page {page}.")
         p = doc[page - 1]
-        zoom = min(DPI / 72, MAX_SIDE / max(p.rect.width, p.rect.height))
-        return p.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")
+        area = _area(p, part)
+        zoom = _zoom(area, PART_DPI if part else WHOLE_DPI)
+        while True:
+            pix = p.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=area if part else None)
+            if not _fits(pix.width, pix.height):  # the pixmap is what the model gets, not the prediction
+                zoom *= 0.99
+                continue
+            for kind in ("png", "jpeg"):
+                data = pix.tobytes(kind, jpg_quality=_JPEG_QUALITY)
+                if len(data) <= MAX_BYTES:
+                    return data, kind
+            zoom *= 0.75
     finally:
         doc.close()
         pymupdf.TOOLS.mupdf_warnings()

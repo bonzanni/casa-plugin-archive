@@ -121,6 +121,8 @@ def index_with(rows: int, pad_to_bytes: int | None = None) -> str:
 
 # --- PDFs, generated in code (no PDF or image file is ever kept in the repo) --
 
+import random  # noqa: E402
+
 import pymupdf  # noqa: E402  (tests/conftest.py puts server/vendor on the path)
 
 _W, _H = 595.3, 841.9  # A4 in points
@@ -320,6 +322,17 @@ def form_field(name: str, value: str, flags: int) -> str:
     """A text form field; annotation flag 2 hides it, 4 prints it."""
     return (f"<< /Type /Annot /Subtype /Widget /FT /Tx /F {flags} /Rect [20 200 200 230] "
             f"/T ({name}) /V ({value}) /DA (/F 12 Tf 0 g) >>")
+
+
+def noise_pdf() -> bytes:
+    """One A4 page that is a picture of random coloured pixels, finer than any
+    rendering of it: a PNG of the page cannot be made smaller than its pixels."""
+    width, height = 1700, 2400
+    pix = pymupdf.Pixmap(pymupdf.csRGB, width, height, random.Random(7).randbytes(width * height * 3), False)
+    doc = pymupdf.open()
+    page = doc.new_page(width=_W, height=_H)
+    page.insert_image(page.rect, pixmap=pix, keep_proportion=False)
+    return _doc_bytes(doc)
 
 
 def encrypted_pdf() -> bytes:

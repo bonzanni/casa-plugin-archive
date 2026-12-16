@@ -1,4 +1,5 @@
 import hashlib
+import math
 import os
 import subprocess
 import sys
@@ -291,8 +292,18 @@ def test_content_drawn_turned_and_shown_upright_by_rotate_reads_as_the_plain_pag
     width, height = size
     plain = raw_pdf([(width, height, 0, _lines("1 0 0 1", 20, height - 100, 0, -20))])
     turned = raw_pdf([(*(size if rotate == 180 else size[::-1]), rotate, _lines(*drawn))])
-    assert render_page(turned, 1) == render_page(plain, 1)   # the same page to the eye
+    assert _alike(render_page(turned, 1), render_page(plain, 1))   # the same page to the eye
     assert _body(turned) == _body(plain) == "\n".join(_LINES)
+
+
+def _alike(one, other) -> bool:
+    """Two renderings of one page: same size, at most a tenth of a percent of
+    their samples apart (glyphs drawn upside down are smoothed a little differently)."""
+    a, b = pymupdf.Pixmap(one[0]), pymupdf.Pixmap(other[0])
+    if (a.width, a.height, one[1]) != (b.width, b.height, other[1]):
+        return False
+    samples = bytes(a.samples)
+    return sum(x != y for x, y in zip(samples, bytes(b.samples))) <= len(samples) / 1000
 
 
 def test_a_page_that_is_only_turned_keeps_its_words_in_order():
@@ -445,7 +456,7 @@ def _pen_cross(x):
 
 def test_a_pen_mark_on_a_printed_form_is_not_in_the_text_and_its_page_is_worth_a_look():
     unmarked, yes, no = (raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=mark) for mark in ("", _pen_cross(20), _pen_cross(120)))
-    assert len({render_page(pdf, 1) for pdf in (unmarked, yes, no)}) == 3   # three different pages to the eye,
+    assert len({render_page(pdf, 1)[0] for pdf in (unmarked, yes, no)}) == 3   # three different pages to the eye,
     copies = [_convert(pdf) for pdf in (unmarked, yes, no)]
     assert len({c.text_copy.pages[0].body for c in copies}) == 1            # one and the same text
     assert [c.look_at for c in copies] == [[], [1], [1]]
@@ -622,21 +633,115 @@ def test_pdf_without_pages():
     assert e.value.code == "no_pages"
 
 
+def _pixmap(rendered):
+    data, kind = rendered
+    return pymupdf.Pixmap(data), kind
+
+
+def _within_the_models_limits(pix) -> bool:
+    return max(pix.width, pix.height) <= 2576 and math.ceil(pix.width / 28) * math.ceil(pix.height / 28) <= 4784
+
+
 def test_render_page():
-    png = render_page(scan_pdf(pages=1), 1)
-    assert png.startswith(b"\x89PNG") and max(pymupdf.Pixmap(png).width, pymupdf.Pixmap(png).height) <= 2000
+    data, kind = render_page(scan_pdf(pages=1), 1)
+    assert kind == "png" and data.startswith(b"\x89PNG") and _within_the_models_limits(pymupdf.Pixmap(data))
     with pytest.raises(PdfError): render_page(text_pdf(["a"]), 2)
 
 
-def test_render_page_at_150_dpi():
-    pix = pymupdf.Pixmap(render_page(text_pdf(["a"]), 1))   # A4: 595.3 x 841.9 pt
-    assert (pix.width, pix.height) == (1241, 1754)
+def test_the_limits_are_the_models():
+    assert (pdf_text.MAX_SIDE, pdf_text.MAX_TILES, pdf_text.MAX_BYTES) == (2576, 4784, 3_500_000)
+    assert (pdf_text.WHOLE_DPI, pdf_text.PART_DPI) == (200, 300)
+
+
+def test_a_small_page_comes_out_at_200_dpi():
+    pix, _ = _pixmap(render_page(raw_pdf([(300, 400, 0, _text("a"))]), 1))      # 300 x 400 pt
+    assert (pix.width, pix.height) == (834, 1112)
+
+
+@pytest.mark.parametrize("part, dpi", [(None, (194, 200)), ("top", (260, 270)), ("bottom", (260, 270))])
+def test_an_a4_page_comes_out_as_large_as_the_model_takes_it(part, dpi):
+    # Whole: about 196 dpi, held back by the visual tokens; a half: about 265 dpi.
+    pix, kind = _pixmap(render_page(text_pdf(["a"]), 1, part))                   # A4: 595.3 x 841.9 pt
+    assert kind == "png" and _within_the_models_limits(pix)
+    assert dpi[0] <= pix.width / 595.3 * 72 <= dpi[1]
+    bigger = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, round(pix.width * 1.02), round(pix.height * 1.02)), False)
+    assert not _within_the_models_limits(bigger)                                  # a step larger would not fit
+    assert abs(pix.height / pix.width - (841.9 if part is None else 841.9 * 0.55) / 595.3) < 0.01
 
 
 def test_render_page_scales_a_large_page_down():
     doc = pymupdf.open(); doc.new_page(width=2384, height=3370)  # A0
-    pix = pymupdf.Pixmap(render_page(doc.tobytes(), 1))
-    assert max(pix.width, pix.height) == 2000 and pix.width > 1400
+    pix, _ = _pixmap(render_page(doc.tobytes(), 1))
+    assert _within_the_models_limits(pix) and pix.width > 1400
+
+
+@pytest.mark.parametrize("width, height", [(3000, 300), (300, 3000), (1, 1), (14400, 14400)])
+def test_any_page_shape_comes_out_inside_the_limits(width, height):
+    doc = pymupdf.open(); doc.new_page(width=width, height=height)
+    for part in (None, "top", "bottom"):
+        pix, _ = _pixmap(render_page(doc.tobytes(), 1, part))
+        assert _within_the_models_limits(pix), (part, pix.width, pix.height)
+
+
+def _dark_on_top(rotate):
+    """A page whose top 40 %, as it shows, is black, at any /Rotate."""
+    doc = pymupdf.open(); page = doc.new_page(width=600, height=800); page.set_rotation(rotate)
+    shown = page.rect
+    page.draw_rect(pymupdf.Rect(shown.x0, shown.y0, shown.x1, shown.y0 + 0.4 * shown.height) * page.derotation_matrix,
+                   color=None, fill=(0, 0, 0))
+    return doc.tobytes()
+
+
+def _dark(pix, share):
+    """Whether the pixel in the middle of the row at ``share`` of the height is black."""
+    return pix.pixel(pix.width // 2, int(share * (pix.height - 1)))[0] < 128
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 180, 270])
+def test_a_part_is_the_top_or_the_bottom_half_as_the_page_shows_and_the_two_share_a_tenth(rotate):
+    pdf = _dark_on_top(rotate)
+    whole, _ = _pixmap(render_page(pdf, 1))
+    top, _ = _pixmap(render_page(pdf, 1, "top"))
+    bottom, _ = _pixmap(render_page(pdf, 1, "bottom"))
+    assert [_dark(whole, s) for s in (0.05, 0.35, 0.45, 0.95)] == [True, True, False, False]
+    # The top is the page from 0 to 55 %: dark to 40 / 55 of the way down.
+    assert [_dark(top, s) for s in (0.05, 0.7, 0.75, 0.95)] == [True, True, False, False]
+    # The bottom is the page from 45 % to the end: light all the way.
+    assert [_dark(bottom, s) for s in (0.02, 0.5, 0.98)] == [False, False, False]
+    for half in (top, bottom):
+        assert abs(half.height / whole.height * whole.width / half.width - 0.55) < 0.01
+
+
+@pytest.mark.parametrize("part", ["middle", "Top", "", "left"])
+def test_any_other_part_is_refused_with_a_sentence(part):
+    with pytest.raises(PdfError) as e: render_page(text_pdf(["a"]), 1, part)
+    assert e.value.code == "bad_part" and str(e.value) == 'part must be "top" or "bottom", or left out for the whole page.'
+
+
+@pytest.fixture(scope="module")
+def noisy():
+    return fixtures.noise_pdf()
+
+
+def test_a_noisy_page_that_does_not_fit_as_png_comes_back_smaller_and_says_its_type(noisy):
+    data, kind = render_page(noisy, 1)
+    pix = pymupdf.Pixmap(data)
+    assert kind == "jpeg" and data.startswith(b"\xff\xd8") and len(data) <= 3_500_000
+    assert _within_the_models_limits(pix)
+    # As PNG at that size it would not have fit: the type is what the bytes are.
+    with pymupdf.open(stream=noisy, filetype="pdf") as doc:
+        zoom = pix.width / doc[0].rect.width
+        assert len(doc[0].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")) > 3_500_000
+
+
+def test_until_it_fits_each_try_is_three_quarters_of_the_last(noisy, monkeypatch):
+    full, _ = _pixmap(render_page(noisy, 1))
+    monkeypatch.setattr(pdf_text, "MAX_BYTES", 250_000)
+    data, kind = render_page(noisy, 1)
+    pix = pymupdf.Pixmap(data)
+    assert len(data) <= 250_000 and kind in ("png", "jpeg")
+    steps = math.log(pix.width / full.width) / math.log(0.75)
+    assert steps >= 1 and abs(steps - round(steps)) < 0.05
 
 
 @pytest.mark.parametrize("page", [0, -1, 7])

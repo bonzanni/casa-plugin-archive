@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import datetime
 import hashlib
 import inspect
@@ -15,7 +16,7 @@ import casa_handoff
 import index
 import pdf_text
 from archive_server import check, index_row, page_image, pdf_to_text, read_reference, set_page_text
-from fixtures import card, index_with, scan_pdf, text_pdf
+from fixtures import card, index_with, noise_pdf, scan_pdf, text_pdf
 from mcp.server.mcpserver.exceptions import ToolError
 from textcopy import parse
 
@@ -247,6 +248,28 @@ def test_page_image_is_served_as_image_then_text(handoff):
         "page_image", {"pdf_path": pdf, "page": 1, "text_path": path})).content
     assert [c.type for c in content] == ["image", "text"]
     assert content[0].mime_type == "image/png"
+
+
+def test_page_image_shows_half_a_page_with_part(handoff):
+    pdf = put(handoff, "doc.pdf", text_pdf(["Eerste pagina"]))
+    path = json.loads(pdf_to_text(pdf, "th-1", "doc.pdf"))["text_path"]
+    whole, top = page_image(pdf, 1), page_image(pdf, 1, path, part="top")
+    assert top[1] == "[p.1]\n\nEerste pagina"
+    assert top[0].data != whole[0].data and top[0].data.startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize("part", ["middle", "TOP", ""])
+def test_page_image_refuses_any_other_part_with_a_sentence(handoff, part):
+    with pytest.raises(ToolError) as e:
+        page_image(put(handoff, "doc.pdf", text_pdf(["a"])), 1, part=part)
+    assert one_sentence(str(e.value)) == 'Part must be "top" or "bottom", or left out for the whole page.'
+
+
+def test_page_image_serves_the_image_under_the_type_it_has(handoff):
+    pdf = put(handoff, "noise.pdf", noise_pdf())
+    content = asyncio.run(archive_server.mcp.call_tool("page_image", {"pdf_path": pdf, "page": 1})).content
+    assert content[0].mime_type == "image/jpeg"
+    assert len(base64.b64decode(content[0].data)) <= 3_500_000
 
 
 # --- set_page_text -----------------------------------------------------------------

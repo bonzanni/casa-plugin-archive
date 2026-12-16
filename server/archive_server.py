@@ -269,11 +269,11 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
 
 
 @_tool
-def page_image(pdf_path: str, page: int, text_path: str | None = None) -> list:
+def page_image(pdf_path: str, page: int, text_path: str | None = None, part: str | None = None) -> list:
     """Show one page of a PDF as an image, as a person would see it (stamps,
-    handwriting and annotations included). Use it to read a scanned page, to
-    check a page pdf_to_text listed in look_at, or to look at the page an answer
-    rests on before relying on it.
+    handwriting and annotations included). Use it to read a page that is not
+    read yet, to check a page pdf_to_text listed in look_at or small_images, or
+    to look at the page an answer rests on before relying on it.
 
     Arguments:
     - pdf_path: the PDF's path in the handoff folder, as another tool returned it
@@ -281,16 +281,23 @@ def page_image(pdf_path: str, page: int, text_path: str | None = None) -> list:
     - page: the page number, counting from 1.
     - text_path: optional; the handoff path of that PDF's text copy (from
       pdf_to_text or set_page_text). Give it to compare the image with the text.
+    - part: optional; "top" or "bottom" shows that half of the page (the two
+      halves share a tenth of the page's height) at a higher resolution. Use it
+      for small print, and to read a figure the second time. Leave it out for
+      the whole page.
 
-    Returns the page as a PNG image; with text_path, also that page's marker line
-    (such as "[p.3 | scan]") and its text exactly as they stand in the text copy.
+    Returns the page as an image, as large as you can take one in: the whole
+    page at up to 200 dpi, a half at up to 300 dpi. It is a PNG, or a JPEG where
+    a PNG would be too large. With text_path, also that page's marker line
+    (such as "[p.3 | scan]") and the whole page's text exactly as they stand in
+    the text copy. Any other part is refused.
 
     It does not read the image for you and never changes anything: to put your
     reading into the text copy, call set_page_text.
     """
     with _plainly():
-        png = _pdf(pdf_text.render_page, _take(pdf_path), page)
-        out = [Image(data=png, format="png")]
+        data, kind = _pdf(pdf_text.render_page, _take(pdf_path), page, part)
+        out = [Image(data=data, format=kind)]
         if text_path is not None:
             _, tc = _read_copy(text_path)
             one = textcopy.TextCopy(tc.header, [_require_page(tc, page)])
