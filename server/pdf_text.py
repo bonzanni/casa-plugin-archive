@@ -14,6 +14,10 @@ The state of a page, decided in ``_state`` and nowhere else:
 ``look_at`` is a wider hint than the state: every ``unreadable`` and ``scan``
 page, and also a ``text`` page that carries a sizeable image or a form field,
 or that MuPDF could not read cleanly.
+
+The text of a page is sorted by position only when the page is not rotated:
+the sort goes by the page as it lies before any rotation, so a rotated page
+keeps the order the PDF itself gives its text.
 """
 
 from __future__ import annotations
@@ -156,7 +160,7 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
             pymupdf.TOOLS.mupdf_warnings()  # read and so emptied: what is read below is about this page
             page = doc[index]
             number = index + 1
-            text = page.get_text(sort=True).strip()
+            text = page.get_text(sort=page.rotation == 0).strip()  # a rotated page keeps the PDF's own order
             image_share = _image_share(page)
             widgets = list(page.widgets())  # any form field makes the page worth a look
             # MuPDF's own words about reading the page; never shown, only counted.

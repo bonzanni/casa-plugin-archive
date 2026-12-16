@@ -153,6 +153,47 @@ def test_an_empty_page_is_unreadable():
     assert _states(c) == ["unreadable"] and c.look_at == [1]
 
 
+# --- the order of the text ----------------------------------------------------
+
+_LINES = ["Alice owes Bob", "the sum of 100 euro", "payable in June"]
+
+
+def _lines(matrix, x, y, dx, dy):
+    """_LINES in that order in the content stream, written with the text matrix
+    ``matrix`` (a b c d): the first line at x y, each next one dx dy further."""
+    return "".join(f"BT /F 12 Tf {matrix} {x + i * dx} {y + i * dy} Tm ({line}) Tj ET "
+                   for i, line in enumerate(_LINES))
+
+
+def _body(pdf):
+    c = _convert(pdf)
+    assert _states(c) == ["text"] and c.look_at == []
+    return c.text_copy.pages[0].body
+
+
+@pytest.mark.parametrize("size, rotate, drawn", [
+    ((600, 800), 180, ("-1 0 0 -1", 580, 100, 0, 20)),   # upside down: "Alice owes Bob" read "Bob owes Alice"
+    ((800, 600), 90, ("0 1 -1 0", 100, 20, 20, 0)),      # sideways: the usual landscape page
+    ((800, 600), 270, ("0 -1 1 0", 500, 780, -20, 0)),
+])
+def test_content_drawn_turned_and_shown_upright_by_rotate_reads_as_the_plain_page(size, rotate, drawn):
+    width, height = size
+    plain = raw_pdf([(width, height, 0, _lines("1 0 0 1", 20, height - 100, 0, -20))])
+    turned = raw_pdf([(*(size if rotate == 180 else size[::-1]), rotate, _lines(*drawn))])
+    assert render_page(turned, 1) == render_page(plain, 1)   # the same page to the eye
+    assert _body(turned) == _body(plain) == "\n".join(_LINES)
+
+
+def test_a_page_that_is_only_turned_keeps_its_words_in_order():
+    # Normally drawn text with /Rotate 90: the page shows sideways, the text is as written.
+    assert _body(raw_pdf([(600, 800, 90, _lines("1 0 0 1", 20, 700, 0, -20))])) == "\n".join(_LINES)
+
+
+def test_an_unrotated_page_is_read_by_position_not_in_the_order_it_was_written():
+    last, first, middle = (_text(line, y=y) for line, y in zip(_LINES[::-1], (660, 680, 700)))
+    assert _body(raw_pdf([(600, 800, 0, last + first + middle)])) == "\n".join(_LINES)
+
+
 # --- look_at is a wider hint than the state -----------------------------------
 
 @pytest.mark.parametrize("share, looked", [(0.3, True), (0.12, True), (0.08, False)])
