@@ -177,9 +177,42 @@ def test_name_on_missing_card_uses_filed_date_not_undated():
 def test_name_not_checked_without_file_name():
     assert codes(card(date="2019")) == []
 
+def _long_summary(text: str, extra: int) -> str:
+    return text.replace("## History", "x" * extra + "\n\n## History", 1)
+
+
 def test_too_big_is_a_warning():
-    found = check_card(card() + "\n" + "x" * vocab.CARD_WARN_BYTES)
+    found = check_card(_long_summary(card(), vocab.CARD_WARN_BYTES))
     assert [(f.level, f.code) for f in found] == [("warning", "too_big")]
+    assert "History" in found[0].message
+
+
+def _long_history(text: str, lines: int) -> str:
+    return text + "".join(f"- 2026-12-{1 + n % 28:02d} | keeper | edit | corrected the summary, line {n}\n" for n in range(lines))
+
+
+@pytest.mark.parametrize("heading", ["## History", "\\#\\# History", "## History  "],
+                         ids=["plain", "as-google-docs-saves-it", "trailing-spaces"])
+def test_a_long_history_does_not_make_a_card_too_big(heading):
+    # The limit is about how much a reader must take in; no keeper should cut a Summary to record a correction.
+    text = _long_history(card().replace("## History", heading, 1), 120)
+    assert len(text.encode()) > 2 * vocab.CARD_WARN_BYTES
+    assert check_card(text) == []
+
+
+def test_the_size_is_everything_above_the_history_heading():
+    text = card()
+    above = len(text.split("## History")[0].encode())
+    at_limit = _long_history(_long_summary(text, vocab.CARD_WARN_BYTES - above - 2), 50)   # the summary grows by extra + 2 bytes
+    assert len(at_limit.split("## History")[0].encode()) == vocab.CARD_WARN_BYTES
+    assert check_card(at_limit) == []
+    one_more = _long_history(_long_summary(text, vocab.CARD_WARN_BYTES - above - 1), 50)
+    assert [f.code for f in check_card(one_more)] == ["too_big"]
+
+
+def test_a_card_without_a_history_heading_is_measured_whole():
+    text = _long_history(card().replace("## History", "History", 1), 120)
+    assert [f.code for f in check_card(text)] == ["missing_heading:History", "too_big"]
 
 def test_findings_follow_table_order():
     text = card(type="nonsense", id="bad", date="soon").replace("## History", "History")

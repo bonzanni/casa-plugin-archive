@@ -446,7 +446,22 @@ def check_card(text: str, file_name: str | None = None) -> list[Finding]:
     elif body is not None:
         out.extend(_heading_findings(body))
 
-    if len(text.encode("utf-8", errors="replace")) > vocab.CARD_WARN_BYTES:
+    if len(_without_history(text).encode("utf-8", errors="replace")) > vocab.CARD_WARN_BYTES:
         out.append(Finding("warning", "too_big",
-                           f"the card is over {vocab.CARD_WARN_BYTES} bytes; shorten the summary"))
+                           f"the card is over {vocab.CARD_WARN_BYTES} bytes without its History; shorten the summary"))
     return out
+
+
+def _without_history(text: str) -> str:
+    """The card up to its ``## History`` heading, also as Google Docs escapes it.
+
+    The size limit is about how much a reader must take in to know the record;
+    the History only grows, and no keeper should cut a Summary to record a
+    correction. A card without the heading is measured whole.
+    """
+    at = 0
+    for line in text.split("\n"):
+        if unescape(line).rstrip() == "## History":
+            return text[:at]
+        at += len(line) + 1
+    return text
