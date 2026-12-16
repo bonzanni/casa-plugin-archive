@@ -553,3 +553,11 @@ def test_a_search_for_the_archives_own_files_names_the_archive():
     upgrade = ref("changelog")
     assert "`title contains '{id}' and '{root id}' in ancestors`" in upgrade
     assert "title contains '{id}'`)" not in upgrade
+
+
+def test_the_upgrade_agreement_covers_what_the_page_review_finds():
+    upgrade = ref("changelog")
+    assert "the agreement also covers every record whose pages, read in this pass, show such a detail" in upgrade
+    assert "without a second question, and the report that ends the upgrade (step 5) lists them" in upgrade
+    assert "which records became restricted in the pass, and what is still open" in upgrade
+    assert 'is made with `orderBy` "modifiedTime desc"' in ref("baseline-v1")
