@@ -12,8 +12,8 @@ The state of a page, decided in ``_state`` and nowhere else:
 * otherwise ``text``.
 
 ``look_at`` is a wider hint than the state: every ``unreadable`` and ``scan``
-page, and also a ``text`` page that carries a sizeable image or filled form
-fields, or that MuPDF could not read cleanly.
+page, and also a ``text`` page that carries a sizeable image or a form field,
+or that MuPDF could not read cleanly.
 """
 
 from __future__ import annotations
@@ -119,13 +119,14 @@ def _invisible_share(page: pymupdf.Page) -> float:
 
 
 def _image_share(page: pymupdf.Page) -> float:
-    """Share of the page its images cover, the same at every rotation.
+    """Share of the page its images cover, measured in the page as it lies before any rotation.
 
-    ``get_image_info`` gives boxes in the page's unrotated coordinates and
-    ``page.rect`` is the rotated page, so the page is turned back first.
+    ``get_image_info`` gives its boxes in that frame, and ``page.rect`` is the
+    same page from (0, 0) with width and height swapped by a quarter turn.
     """
+    size = (page.rect.width, page.rect.height)[::-1 if page.rotation % 180 else 1]
     boxes = [info["bbox"] for info in page.get_image_info()]
-    return _covered_share(boxes, page.rect * page.derotation_matrix)
+    return _covered_share(boxes, pymupdf.Rect(0, 0, *size))
 
 
 def _state(text: str, invisible_share: float, image_share: float) -> str:
@@ -136,14 +137,15 @@ def _state(text: str, invisible_share: float, image_share: float) -> str:
     return "text"
 
 
-def _form_fields(page: pymupdf.Page) -> list[str]:
+def _form_text(widgets: list) -> str:
+    """The fields' values, where PyMuPDF gives one as text; a list box with several choices reads as empty."""
     lines = []
-    for widget in page.widgets():
+    for widget in widgets:
         value = widget.field_value
         if value in _EMPTY_VALUES or (value == "Off" and widget.field_type in _BOXES):
             continue
         lines.append(f"- {widget.field_name}: {value}")
-    return lines
+    return "Form fields:\n" + "\n".join(lines) if lines else ""
 
 
 def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_version: str) -> Converted:
@@ -151,25 +153,23 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
     try:
         pages, look_at = [], []
         for index in range(doc.page_count):
-            pymupdf.TOOLS.reset_mupdf_warnings()  # so what is read below is about this page
+            pymupdf.TOOLS.mupdf_warnings()  # read and so emptied: what is read below is about this page
             page = doc[index]
             number = index + 1
             text = page.get_text(sort=True).strip()
             image_share = _image_share(page)
-            fields = _form_fields(page)
+            widgets = list(page.widgets())  # any form field makes the page worth a look
             # MuPDF's own words about reading the page; never shown, only counted.
             # Read before the trace below, which can warn about a sound page's fonts.
             complaints = pymupdf.TOOLS.mupdf_warnings()
             state = _state(text, _invisible_share(page), image_share)
-            body = text
-            if fields:
-                body = "\n\n".join(part for part in (text, "Form fields:\n" + "\n".join(fields)) if part)
-            if state != "text" or image_share > LOOK_SHARE or fields or complaints:
+            body = "\n\n".join(part for part in (text, _form_text(widgets)) if part)
+            if state != "text" or image_share > LOOK_SHARE or widgets or complaints:
                 look_at.append(number)
             pages.append(Page(number, state, body))  # no printed page label in v1: the page number is the citation
     finally:
         doc.close()
-        pymupdf.TOOLS.reset_mupdf_warnings()  # the store only grows otherwise
+        pymupdf.TOOLS.mupdf_warnings()  # emptied; a reset alone leaves a repeated warning waiting
     digest = hashlib.sha256(pdf).hexdigest()
     header = {
         "id": record_id,
@@ -194,4 +194,4 @@ def render_page(pdf: bytes, page: int) -> bytes:
         return p.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")
     finally:
         doc.close()
-        pymupdf.TOOLS.reset_mupdf_warnings()
+        pymupdf.TOOLS.mupdf_warnings()

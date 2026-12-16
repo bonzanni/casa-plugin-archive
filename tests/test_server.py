@@ -140,6 +140,11 @@ def test_index_row_tool_matches_the_library():
 
 # --- descriptions ---------------------------------------------------------------
 
+def test_the_pdf_to_text_description_lists_any_page_with_form_fields():
+    text = " ".join(inspect.getdoc(pdf_to_text).split())
+    assert "filled form fields" not in text and "form fields" in text
+
+
 def test_every_description_names_each_parameter():
     served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
     for fn in TOOLS:

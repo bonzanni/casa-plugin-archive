@@ -163,25 +163,17 @@ def scan_pdf(pages: int, hidden_text: str | None = None) -> bytes:
     return _doc_bytes(doc)
 
 
-def images_pdf(boxes: list[tuple[float, float, float, float]], rotate: int = 0,
-               crop: bool = False) -> bytes:
+def images_pdf(boxes: list[tuple[float, float, float, float]]) -> bytes:
     """One page with a line of visible text and one image per box.
 
     Boxes are fractions of the page (x0, y0, x1, y1) and may reach past its edge.
-    ``rotate`` turns the finished page (its /Rotate entry). With ``crop`` the
-    visible page starts 50 pt in from the corner of a larger sheet.
     """
     doc = pymupdf.open()
-    off = 50 if crop else 0
-    page = doc.new_page(width=_W + 2 * off, height=_H + 2 * off)
+    page = doc.new_page(width=_W, height=_H)
     pix = _grey_pixmap()
     for x0, y0, x1, y1 in boxes:
-        page.insert_image(pymupdf.Rect(off + x0 * _W, off + y0 * _H, off + x1 * _W, off + y1 * _H),
-                          pixmap=pix, keep_proportion=False)
-    page.insert_text((off + 72, off + _H * 0.7), "Aanslag 2025")
-    if crop:
-        page.set_cropbox(pymupdf.Rect(off, off, off + _W, off + _H))
-    page.set_rotation(rotate)
+        page.insert_image(pymupdf.Rect(x0 * _W, y0 * _H, x1 * _W, y1 * _H), pixmap=pix, keep_proportion=False)
+    page.insert_text((72, _H * 0.7), "Aanslag 2025")
     return _doc_bytes(doc)
 
 
@@ -202,14 +194,15 @@ def form_pdf(values: dict[str, str | bool]) -> bytes:
     return _doc_bytes(doc)
 
 
-def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: str = "") -> bytes:
+def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: str = "", page: str = "") -> bytes:
     """A PDF written by hand, object by object: no PyMuPDF call builds it, so it
     does not share a blind spot with the converter.
 
     Each page is (width, height, rotate, content stream). A content stream may
     use the font ``/F`` (Helvetica) and the image ``/I`` (2 x 2 grey pixels,
     drawn into the unit square). ``catalog`` is extra catalog entries, such as
-    ``/PageLabels``; ``widget`` is one form-field dictionary, put on every page.
+    ``/PageLabels``; ``widget`` is one form-field dictionary, put on every page;
+    ``page`` is extra entries for every page, such as ``/UserUnit 4``.
     """
     def stream(data: str, entries: str = "") -> str:
         return f"<< {entries} /Length {len(data)} >>\nstream\n{data}\nendstream"
@@ -227,7 +220,7 @@ def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: s
     for i, (width, height, rotate, content) in enumerate(pages):
         objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotate} "
                        f"/Resources << /Font << /F 3 0 R >> /XObject << /I 4 0 R >> >> "
-                       f"/Contents {7 + 2 * i} 0 R{' /Annots [5 0 R]' if widget else ''} >>")
+                       f"/Contents {7 + 2 * i} 0 R{' /Annots [5 0 R]' if widget else ''} {page} >>")
         objects.append(stream(content))
     out, offsets = "%PDF-1.7\n", []
     for n, body in enumerate(objects, start=1):

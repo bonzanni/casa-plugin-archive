@@ -7,7 +7,7 @@ import pymupdf
 import pytest
 
 from fixtures import empty_pdf, encrypted_pdf, form_pdf, images_pdf, raw_pdf, scan_pdf, text_pdf
-from pdf_text import IMAGE_SHARE, INVISIBLE_SHARE, LOOK_SHARE, PdfError, convert, render_page
+from pdf_text import IMAGE_SHARE, INVISIBLE_SHARE, LOOK_SHARE, PdfError, _image_share, convert, render_page
 from textcopy import parse, render
 
 
@@ -87,12 +87,29 @@ def test_the_image_share_does_not_depend_on_the_rotation(rotate):
     assert _states(c) == ["scan"] and c.look_at == [1]
 
 
+@pytest.mark.parametrize("unit", [1, 4])
 @pytest.mark.parametrize("crop", [False, True])
 @pytest.mark.parametrize("rotate", [0, 90, 180, 270])
-@pytest.mark.parametrize("width, state", [(0.55, "scan"), (0.45, "text")])
-def test_a_strip_covers_the_same_share_at_every_rotation(width, state, rotate, crop):
-    c = _convert(images_pdf([(0, 0, width, 1)], rotate=rotate, crop=crop))
-    assert _states(c) == [state] and c.look_at == [1]
+def test_one_picture_covers_one_share_however_the_page_is_turned_cropped_or_scaled(rotate, crop, unit):
+    # A strip along one edge, 30% of the page that shows. With crop the page
+    # that shows starts 50 in from the corner of the sheet; with unit 4 every
+    # length on the page counts four times (/UserUnit).
+    off = 50 if crop else 0
+    width, height = 1000 - 2 * off, 400 - 2 * off
+    content = (f"q {width} 0 0 {0.3 * height} {off} {off} cm /I Do Q "
+               f"BT /F 12 Tf {off + 20} {off + height - 40} Td (Sheet 01) Tj ET")
+    entries = f"/UserUnit {unit} " + (f"/CropBox [{off} {off} {1000 - off} {400 - off}]" if crop else "")
+    pdf = raw_pdf([(1000, 400, rotate, content)], page=entries)
+    assert _image_share(pymupdf.open(stream=pdf, filetype="pdf")[0]) == pytest.approx(0.3)
+    c = _convert(pdf)
+    assert _states(c) == ["text"] and c.look_at == [1] and c.text_copy.pages[0].body == "Sheet 01"
+
+
+@pytest.mark.parametrize("rotate", [0, 180, 90])
+def test_a_scaled_large_format_scan_is_a_scan_at_every_rotation(rotate):
+    # A drawing: one raster over the whole page, a sheet number in real text, /UserUnit 4.
+    c = _convert(raw_pdf([(1000, 125, rotate, _image(1000, 125) + _text("Sheet 01"))], page="/UserUnit 4"))
+    assert _states(c) == ["scan"] and c.look_at == [1]
 
 
 def test_invisible_text_on_a_page_with_no_image_is_a_scan_to_look_at():
@@ -172,21 +189,28 @@ def test_a_complaint_about_the_file_is_not_pinned_on_its_first_page():
     assert _states(c) == ["text", "text"] and c.look_at == []
 
 
-def test_a_warning_the_trace_raises_is_not_a_complaint_about_the_page(monkeypatch):
+@pytest.mark.parametrize("times", [1, 2, 3])
+def test_a_warning_the_trace_raises_is_not_a_complaint_about_any_page(monkeypatch, times):
     # On a sound pdfTeX file get_texttrace() warns about a font's glyphs where
     # reading the text and the images did not. The converter calls the trace
-    # for its own purpose, so what the trace says is not about the page.
+    # for its own purpose, so what the trace says is not about the page. MuPDF
+    # holds a repeated warning back and hands it over at the next read: that
+    # must not land on the next page, or on the next document.
     trace = pymupdf.Page.get_texttrace
 
     def noisy(page):
-        pymupdf.mupdf.fz_warn("FT_Get_Advance(CMR6,3): invalid glyph index")
+        for _ in range(times):
+            pymupdf.mupdf.fz_warn("FT_Get_Advance(CMR6,3): invalid glyph index")
         return trace(page)
 
-    monkeypatch.setattr(pymupdf.Page, "get_texttrace", noisy)
-    c = _convert(text_pdf(["one", "two"]))
-    assert _states(c) == ["text", "text"] and c.look_at == []
-    assert pymupdf.TOOLS.mupdf_warnings() == ""          # and nothing stays in the store
-    assert _convert(_damaged_then_sound()).look_at == [1]  # a complaint from reading the page still counts
+    with monkeypatch.context() as patched:
+        patched.setattr(pymupdf.Page, "get_texttrace", noisy)
+        c = _convert(text_pdf(["one", "two", "three"]))
+        assert _states(c) == ["text"] * 3 and c.look_at == []
+        assert pymupdf.TOOLS.mupdf_warnings() == ""             # nothing waits in MuPDF once a document is done
+        assert _convert(_damaged_then_sound()).look_at == [1]   # a complaint from reading the page still counts
+        _convert(text_pdf(["one"]))
+    assert _convert(text_pdf(["the next document"])).look_at == []
 
 
 def test_form_values_reach_the_text():
@@ -194,14 +218,26 @@ def test_form_values_reach_the_text():
     assert "- naam: Test Holding B.V." in c.text_copy.pages[0].body and c.look_at == [1]
 
 
-def test_empty_form_fields_are_left_out():
+def test_an_empty_form_field_is_left_out_of_the_text_and_its_page_is_still_worth_a_look():
     c = convert(form_pdf({"naam": ""}), "th-1", "x.pdf", "2026-12-15", "0.1.0")
-    assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == []
+    assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == [1]
+
+
+_LIST_BOX = ("<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 2097152 /Rect [20 200 200 260] /T (Selection) "
+             "/Opt [(One)(Two)(Three)] /V [{chosen}] /I [{at}] /DA (/F 12 Tf 0 g) >>")
+
+
+@pytest.mark.parametrize("chosen, at", [("(One)(Three)", "0 2"), ("(Two)(Three)", "1 2")])
+def test_a_page_with_a_form_field_is_worth_a_look_whatever_its_value_reads_as(chosen, at):
+    # A list box with two options chosen: PyMuPDF gives its value as "", so the
+    # text cannot say what was chosen. The page is listed, and the image shows it.
+    c = _convert(raw_pdf([(300, 400, 0, _text("Approved suppliers"))], widget=_LIST_BOX.format(chosen=chosen, at=at)))
+    assert _states(c) == ["text"] and c.look_at == [1]
 
 
 def test_a_box_that_is_not_ticked_is_left_out_and_a_ticked_one_is_listed():
     c = _convert(form_pdf({"akkoord": False}))
-    assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == []
+    assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == [1]
     c = _convert(form_pdf({"akkoord": True}))
     assert "- akkoord: Yes" in c.text_copy.pages[0].body and c.look_at == [1]
 
@@ -220,7 +256,7 @@ def test_a_text_field_that_says_off_is_listed(build):
 
 def test_a_hand_written_box_that_is_off_is_left_out():
     c = _convert(raw_pdf([(300, 400, 0, _text("Switch"))], widget=_FIELD.format(kind="Btn", value="Off")))
-    assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == []
+    assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == [1]
 
 
 @pytest.mark.parametrize("rule", [
