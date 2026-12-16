@@ -479,7 +479,8 @@ def test_a_hash_hit_is_placed_by_a_search_limited_to_the_archive_not_by_walking_
         assert "get_folder_tree" not in text and "nextPageToken" in text
         assert "not treated as a sister's" in text
     upgrade = ref("changelog")
-    assert "not through the indexes" in upgrade and "`'{root id}' in ancestors and title = '_records'`" in upgrade
+    assert "Work from the cards, and find them in two ways" in upgrade and "`'{root id}' in ancestors and title = '_records'`" in upgrade
+    assert "one that cannot be found keeps the upgrade open" in upgrade and "take them out" in upgrade
     assert "The new run never gives `scan`, so it says nothing about a stored `scan` page" in upgrade
     assert "Either way the stored text goes" in upgrade and "only an `original` entry must record its hash" in upgrade
     for text in (shared, look):
@@ -497,7 +498,7 @@ def test_the_upgrade_replaces_the_baseline_copy_only_when_nothing_is_open_and_na
 
 def test_the_upgrade_leaves_legacy_dumps_alone_and_applies_the_restricted_rule_to_filed_records():
     upgrade = ref("changelog")
-    for words in ('`text_status` "none" is a dump kept from a legacy archive', "finish that filing first",
+    for words in ('An entry with `text_status` "none" is a dump kept from a legacy archive', "finish that filing first",
                   "does not hold the upgrade up", "also covers the records already filed",
                   "a record you did not open was not searched"):
         assert words in upgrade, words
