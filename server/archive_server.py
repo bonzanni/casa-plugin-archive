@@ -251,7 +251,10 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
     It does not read pages for you: it has no OCR. Look at each page in look_at
     with page_image; where it is not read yet, or the image shows words the text
     lacks or lacks words the text has, write the page as the image shows it
-    with set_page_text, state "scan". It never changes the PDF.
+    with set_page_text, state "scan". Two pages stay "unreadable" instead: one
+    whose image you cannot read, and one the archive's GUIDE or the operator
+    says is not to be copied (set_page_text says what its text then is). It
+    never changes the PDF.
     """
     with _plainly():
         pdf = _take(handoff_path)

@@ -519,3 +519,10 @@ def test_the_re_read_corrects_the_text_copy_and_the_names_too():
 def test_the_upgrade_reads_a_page_that_was_never_read():
     assert "Under reason 1 the page was never read: read it and write it as at any filing" in ref("changelog")
     assert "a blank page as `(blank page)`" in ref("changelog")
+
+
+def test_a_page_that_stays_unreadable_is_named_wherever_scan_is_told():
+    assert 'Two pages stay "unreadable" instead' in archive_server.pdf_to_text.__doc__
+    reason = next(line for line in ref("baseline-v1").splitlines() if line.startswith("1. `not read yet: read it from the image`"))
+    assert "it stays `unreadable` only where you cannot read the image or the page is not to be copied" in reason
+    assert "the upgrade stays open until the card is recovered or the row is shown to be stale" in ref("changelog")

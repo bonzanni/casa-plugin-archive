@@ -171,7 +171,7 @@ It opens with a fenced `yaml` header (`id`, `source` (the original's path when t
 
 With `look_at`, `pdf_to_text` returns `why`: for each reason that applies, the pages it applies to, in this order, a page under every reason it has. What you do with each:
 
-1. `not read yet: read it from the image`: the page is `unreadable`, whatever made it so; any text it kept is incomplete. Read the whole page from its image and write it, state `scan`.
+1. `not read yet: read it from the image`: the page is `unreadable`, whatever made it so; any text it kept is incomplete. Read the whole page from its image and write it, state `scan`; it stays `unreadable` only where you cannot read the image or the page is not to be copied (`[p.N | unreadable]` above).
 2. `an image is drawn over part of the text: go by the image`: a tenth to under half of its glyphs lie under an image drawn after them (a signature or a stamp over a typed block, a pasted picture over words), so the text can hold words the page does not show. Compare the two; where they differ, write the page as the image shows it.
 3. `the text reads oddly`: the text has almost no spaces for its length, or many characters that stand for an unknown glyph. It is kept as it is; where it is not usable, write the page from the image.
 4. `an image over part of the page may hold words the text lacks`: images cover more than a tenth of the page. Where one holds words or a table, write the whole page out.
