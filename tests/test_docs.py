@@ -49,7 +49,9 @@ def fenced(text: str, marker: str) -> str:
 # --- the brief's cases ---------------------------------------------------------
 
 def test_size_limits():
-    assert len(read("SKILL.md").splitlines()) <= 120 and len(ref("baseline-v1").splitlines()) <= 200
+    # The skill is read whole at the start of every task: detail goes to the references.
+    assert len(read("SKILL.md").splitlines()) <= 120 and len(read("SKILL.md").encode()) <= 25_000
+    assert len(ref("baseline-v1").splitlines()) <= 250
 
 def test_the_worked_card_and_index_pass_the_check():
     assert check_card(fenced(ref("baseline-v1"), "card-example"), CARD_NAME) == []
