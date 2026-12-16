@@ -24,7 +24,7 @@ These are the rules of this archive. An agent reads this file before it reads or
 | `10-{Name}` | {name} | {what goes here} |
 | `90-Matters` | {name} | Deals, disputes and projects, one folder each |
 
-Sections kept by year: {none, or for example: `30-Tax`, one folder per tax year}. A year folder (`30-Tax/2025/`) holds originals only: the section's one `_records/` and one `INDEX.md` serve all its years.
+Sections kept by year: {none, or for example: `30-Tax`, one folder per tax year}. A year folder (`30-Tax/2025/`) holds originals only: the section's one `_records/` and one `INDEX.md` serve all its years. A section whose index is full is split into two sections, which is a change to this table, proposed like any other.
 
 Retired section codes, never used again: {none}
 

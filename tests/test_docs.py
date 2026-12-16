@@ -189,19 +189,35 @@ def test_the_skill_says_how_to_write_a_blank_page_and_end_a_log_line():
     assert "`(blank page)`" in text and "line break" in text
 
 
-def test_every_text_says_a_year_folder_holds_originals_only():
-    # One _records/ and one INDEX.md per section for all its years, until its index is split by year.
+def test_every_text_says_a_section_has_one_records_folder_and_one_index():
+    # Always: a year folder holds originals only, and a section whose index is
+    # full is split into two sections, never into year folders with their own.
     texts = {"SKILL.md": read("SKILL.md"), **{name: ref(name) for name in (
         "baseline-v1", "define-archive", "guide-template", "readme-template", "migrate-legacy")}}
     for name, text in texts.items():
         assert re.search(r"year folders?\b[^.\n]*\boriginals\b", text), name
-        for reversed_reading in ("its own INDEX.md and _records/", "whether the section was yearly from the start"):
-            assert reversed_reading not in text, name
+        assert "one `INDEX.md`" in text, name
+        for other_reading in ("its own INDEX.md and _records/", "whether the section was yearly from the start",
+                              "split by year", "points to them"):
+            assert other_reading not in text, name
+        if name != "readme-template":                  # the page for people need not say how a section is split
+            assert re.search(r"split into two( sections)?\b", text), name
     baseline = texts["baseline-v1"]
     assert "originals only" in baseline.split("```")[1]                  # the layout
-    assert "split by year" in baseline[baseline.index("## Indexes"):baseline.index("<!-- index-example -->")]
-    assert "split by year" in baseline[baseline.index("## What `check` reports"):]
-    assert "one `_records/` and one `INDEX.md`" in texts["SKILL.md"]
+    indexes = baseline[baseline.index("## Indexes"):baseline.index("<!-- index-example -->")]
+    for words in ("always has one `_records/` and one `INDEX.md`", "split into two sections", "proposes it to the operator",
+                  "`index_row`", "root `INDEX.md`"):
+        assert words in indexes, words
+    assert "The root `INDEX.md` is a map, and `check` does not fit it." in baseline
+    for finding in check_index(index_with(rows=151)):
+        assert finding.code == "too_many_rows" and "split the section in two" in finding.message
+
+
+def test_a_page_with_form_fields_is_worth_a_look_and_the_texts_say_so():
+    everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
+    assert "filled form fields" not in everything.lower()
+    about_forms = next(line for line in ref("baseline-v1").splitlines() if "`Form fields:`" in line)
+    assert "a page with a form field is always in `look_at`" in about_forms
 
 
 def test_migrate_legacy_goes_by_a_pages_state_not_by_look_at():

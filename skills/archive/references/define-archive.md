@@ -42,4 +42,4 @@ Then tell the operator, briefly, that the archive is ready and how to add a docu
 
 ## Afterwards
 
-The GUIDE changes only by proposal to the operator: a new section, a new local rule, a new keeper. When the operator names a new keeper, the keeper line in the GUIDE changes and nothing else in the archive does. Each change is one `guide` line in the log.
+The GUIDE changes only by proposal to the operator: a new section, a new local rule, a new keeper. A section whose index is full is split into two sections in the same way; `baseline-v1` ("Indexes") says what the keeper then moves and rebuilds. When the operator names a new keeper, the keeper line in the GUIDE changes and nothing else in the archive does. Each change is one `guide` line in the log.
