@@ -15,3 +15,7 @@ python3.11 -m pip install --target server/vendor \
   -r server/requirements.txt
 # Console scripts are not used, and their shebangs name this machine's python.
 rm -rf server/vendor/bin
+# PyMuPDF's README is HTML inside Markdown. Casa refuses to install a plugin as
+# a specialist's dependency when any *.md in its tree holds an HTML tag
+# (tests/test_markers.py). The licence text is COPYING, which stays.
+rm -f server/vendor/pymupdf-*.dist-info/README.md
