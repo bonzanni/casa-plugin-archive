@@ -133,7 +133,7 @@ def _split_header(lines: list[str]) -> tuple[str, list[str]]:
 
 def parse(text: str) -> TextCopy:
     """Header and pages; raises TextCopyError (no_header, bad_header, stray_text, page_gap)."""
-    if text.startswith("﻿"):
+    if text.startswith("\ufeff"):
         text = text[1:]
     header_text, rest = _split_header(text.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
     try:

@@ -4,6 +4,7 @@ The skill and its references are what an agent reads; these tests keep the
 worked examples valid and the stated names, values and limits equal to the
 ones the tools enforce.
 """
+import re
 from pathlib import Path
 
 import yaml
@@ -122,6 +123,19 @@ def test_baseline_states_the_names_and_limits_the_code_enforces():
         assert f"`{name}`" in text
     for marker in ("[p.N]", "[p.N | scan]", "[p.N | unreadable]"):
         assert f"`{marker}`" in text
+
+def test_the_code_knows_the_shape_of_every_field_in_the_baseline_table():
+    text = ref("baseline-v1")
+    table = text[text.index("| Field | Needed |"):text.index("| Vocabulary | Values |")]
+    rows = [row for row in table.splitlines()[2:] if row.startswith("|")]
+    named = {name for row in rows for name in re.findall(r"`([a-z_]+)`", row.split("|")[1])}
+    known = set(vocab.ONE_VALUE) | set(vocab.LIST_FIELDS) | {"files"}
+    assert named and named <= known, named - known
+    for name in known:
+        assert f"`{name}`" in text, name
+    check = text[text.index("## What `check` reports"):]
+    for name in vocab.LIST_FIELDS:
+        assert f"`{name}`" in check, name
 
 def test_the_skill_declares_its_name_and_when_to_use_it():
     lines = read("SKILL.md").splitlines()

@@ -329,7 +329,7 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
 
 
 def _kind(text: str) -> str:
-    lines = text.lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lines = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").split("\n")
     first = next((line for line in lines if line.strip()), "")
     if first.strip() == "```yaml":
         return "card"
@@ -342,20 +342,24 @@ def _kind(text: str) -> str:
 @_tool
 def check(text: str, file_name: str | None = None) -> str:
     """Check a record card or an INDEX.md for mechanical problems before you
-    write it, or after someone edited it. A text that opens with a ```yaml block
-    is checked as a card; one that opens with a "# " title line as an index.
+    write it, or after someone edited it. A text given with file_name is checked
+    as a card. Without file_name, a text that opens with a ```yaml block is
+    checked as a card and one that opens with a "# " title line as an index.
 
-    For a card: the header parses, values are quoted, required fields are
-    present, vocabulary values are valid, the id is well formed and matches the
-    file name, and the card's size. For an index: row and size limits, broken
-    cells, duplicate ids. Backslash escapes that Google Docs adds are read as the
-    character they escape.
+    For a card: the header parses, values are quoted, no key is written twice,
+    required fields are present, each field has its shape (one value, or a list
+    of values), every file entry has a path, vocabulary values are valid, the id
+    is well formed and matches the file name, and the card's size. For an index:
+    row and size limits, broken cells, duplicate ids. Backslash escapes that
+    Google Docs adds are read as the character they escape.
 
     Arguments:
     - text: the full text of the card or the INDEX.md.
-    - file_name: for a card, its file name (for example
-      "2026-06-30_share-purchase-agreement_th-91be07.md"), so the id in the name
-      can be compared with the header. Ignored for an index.
+    - file_name: a card's file name (for example
+      "2026-06-30_share-purchase-agreement_th-91be07.md"), so the id and date in
+      the name can be compared with the header. Give it for every card: the text
+      is then checked as a card even when a person's edit damaged its first
+      line. Leave it out for an INDEX.md.
 
     Returns JSON:
     - kind: "card" or "index".
@@ -367,7 +371,7 @@ def check(text: str, file_name: str | None = None) -> str:
     type or summary is right, and it never changes the text.
     """
     with _plainly():
-        kind = _kind(text)
+        kind = "card" if file_name is not None else _kind(text)
         findings = cards.check_card(text, file_name) if kind == "card" else index.check_index(text)
         return _reply({
             "kind": kind,

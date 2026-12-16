@@ -80,6 +80,47 @@ def test_check_tells_cards_from_indexes():
     with pytest.raises(ToolError): check("123")
 
 
+NAME = "2026-06-30_share-purchase-agreement_th-91be07.md"
+
+
+@pytest.mark.parametrize("damage", [
+    lambda text: "# Share Purchase Agreement\n\n" + text,       # a title line above the header
+    lambda text: text.replace("```yaml", "``` yaml", 1),         # the fence no longer exact
+    lambda text: text.replace("```yaml\n", "", 1),               # the fence gone
+], ids=["title-above", "fence-with-a-space", "no-fence"])
+def test_check_with_a_file_name_checks_a_card_as_a_card(damage):
+    r = json.loads(check(damage(card()), NAME))
+    assert r["kind"] == "card" and [p["code"] for p in r["problems"]] == ["no_header"]
+
+
+def test_check_without_a_file_name_goes_by_the_first_line():
+    assert json.loads(check("# Share Purchase Agreement\n\n" + card()))["kind"] == "index"
+    assert json.loads(check(card()))["kind"] == "card"
+    with pytest.raises(ToolError): check(card().replace("```yaml", "``` yaml", 1))
+
+
+def test_check_reads_past_a_byte_order_mark():
+    r = json.loads(check("\ufeff" + card()))
+    assert r["kind"] == "card" and [p["code"] for p in r["problems"]] == ["bom"]
+    assert json.loads(check("\ufeff" + index_with(rows=2)))["kind"] == "index"
+
+
+def test_check_reports_duplicates_shapes_and_paths_through_the_tool():
+    text = card().replace('status: "final"\n', 'status: "withdrawn"\nstatus: "final"\n')
+    text = text.replace('parties:\n  - "Test Holding B.V."\n  - "Buyer Ltd"', 'parties: "Buyer Ltd"')
+    text = text.replace('    path: "50-Contracts/_records/', '    typo: "50-Contracts/_records/')
+    r = json.loads(check(text, NAME))
+    assert [p["code"] for p in r["problems"]] == ["duplicate_key:status", "missing_field:files", "bad_shape:parties"]
+    with pytest.raises(ToolError) as e: index_row(text)
+    assert "duplicate_key:status" in one_sentence(str(e.value))
+
+
+def test_no_source_file_holds_a_literal_byte_order_mark():
+    # Invisible in an editor, and one that strips it turns startswith("") into "always".
+    for path in sorted((ROOT / "server").glob("*.py")) + sorted((ROOT / "tests").glob("*.py")):
+        assert "\ufeff" not in path.read_text(encoding="utf-8"), path.name
+
+
 def test_index_row_tool_matches_the_library():
     assert archive_server.index_row(card()) == index.index_row(card())
 

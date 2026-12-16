@@ -114,3 +114,32 @@ def test_index_with_google_docs_escapes_is_read_through_unescape():
     text = index_with(rows=3)
     text = text.replace("# 50", "\\# 50", 1).replace("_records/", "\\_records/", 1)
     assert codes(text) == []
+
+
+# --- a row never drops what the card says ------------------------------------
+
+@pytest.mark.parametrize("change", [
+    ('title: "Share Purchase Agreement relating to Target B.V."', 'title:\n  - "Share Purchase Agreement relating to Target B.V."'),
+    ('title: "Share Purchase Agreement relating to Target B.V."', 'title: " "'),
+    ('parties:\n  - "Test Holding B.V."\n  - "Buyer Ltd"', 'parties: "Buyer Ltd"'),
+    ('parties:\n  - "Test Holding B.V."\n  - "Buyer Ltd"', 'parties:\n  - " "'),
+    ('status: "final"\n', 'status: "withdrawn"\nstatus: "final"\n'),
+])
+def test_a_card_whose_row_would_lose_something_has_no_row(change):
+    assert change[0] in card()
+    with pytest.raises(CardError) as e:
+        index_row(card().replace(*change))
+    assert e.value.code == "card_has_problems"
+
+def test_a_row_of_a_checked_card_has_its_title_and_its_parties():
+    cells = [c.strip() for c in index_row(card()).strip("|").split("|")]
+    assert cells[2] and cells[5] == "Test Holding B.V.; Buyer Ltd"
+
+def test_too_big_measures_the_stored_bytes_not_the_text_after_escapes():
+    import re
+    text = index_with(rows=100, pad_to_bytes=19_990)
+    stored = re.sub(r"([0-9])\.", r"\1\\.", text)        # as Google Docs saves it
+    assert len(text.encode()) <= 20_000 < len(stored.encode())
+    assert codes(text) == []
+    found = [f for f in check_index(stored) if f.code == "too_big"]
+    assert len(found) == 1 and str(len(stored.encode())) in found[0].message

@@ -86,6 +86,7 @@ def check_index(text: str) -> list[Finding]:
     """Mechanical problems and warnings of an INDEX.md text, in a stable order."""
     if isinstance(text, (bytes, bytearray)):
         text = bytes(text).decode("utf-8", errors="replace")
+    size = len(text.encode("utf-8", errors="replace"))  # as stored: the limit is about what Drive returns
     text = unescape(text)
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
@@ -144,7 +145,6 @@ def check_index(text: str) -> list[Finding]:
     if records + see_also > vocab.INDEX_MAX_ROWS:
         out.append(problem("too_many_rows",
                            f"{records + see_also} rows; at most {vocab.INDEX_MAX_ROWS}: split the section"))
-    size = len(text.encode("utf-8", errors="replace"))
     if size > vocab.INDEX_MAX_BYTES:
         out.append(problem("too_big", f"{size} bytes; at most {vocab.INDEX_MAX_BYTES}"))
     return out

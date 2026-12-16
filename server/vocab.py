@@ -21,6 +21,14 @@ REQUIRED = (
     "id", "title", "type", "date", "status", "status_as_of", "language",
     "original_held_by", "retention", "filed", "filed_by", "files",
 )
+# The shape of the fields the baseline's table names. A field it does not name
+# is a local one, and its shape is the GUIDE's business.
+ONE_VALUE = (
+    "id", "title", "title_en", "type", "type_note", "date", "status", "status_as_of",
+    "language", "entity", "original_held_by", "retention", "retention_start",
+    "valid_from", "valid_until", "access", "matter", "part_of", "ref", "filed", "filed_by",
+)
+LIST_FIELDS = ("parties", "replaces", "replaced_by", "related")  # lists of plain values
 
 CARD_WARN_BYTES = 4096
 INDEX_MAX_ROWS = 150

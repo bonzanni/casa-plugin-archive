@@ -238,3 +238,114 @@ def test_vocab_values():
     assert vocab.TEXT_STATUSES == {"text-layer", "scan", "partial", "none"}
     assert vocab.RETENTION == {"permanent", "entity-life", "admin-7y", "realestate-10y", "private-5y", "review"}
     assert len(vocab.TYPES) == 24 and {"deed", "contract", "other", "registry-extract"} <= vocab.TYPES
+
+
+# --- a key written twice, field shapes, file paths ---------------------------
+
+def reshape(field: str, yaml_value: str, text: str | None = None) -> str:
+    """The fixture card with one header field's value replaced by raw YAML
+    (the field is added before ``files`` when the card does not have it)."""
+    lines = (text or card()).split("\n")
+    at = next((i for i, line in enumerate(lines) if line.startswith(f"{field}:")), None)
+    if at is None:
+        at = lines.index("files:")
+        lines.insert(at, "")
+    end = at + 1
+    while lines[end].startswith(" "):       # the old value's own lines, when it was a list
+        end += 1
+    lines[at:end] = [f"{field}:{yaml_value}"]
+    return "\n".join(lines)
+
+
+def test_a_key_written_twice_is_a_problem():
+    # PyYAML keeps the last one silently: a person's "withdrawn" would vanish.
+    found = check_card(card().replace('status: "final"\n', 'status: "withdrawn"\nstatus: "final"\n'))
+    assert [f.code for f in found] == ["duplicate_key:status"]
+    assert found[0].level == "problem" and "status" in found[0].message
+
+
+def test_a_key_written_twice_in_a_file_entry_is_a_problem():
+    text = card().replace('    format: "application/pdf"\n',
+                          '    format: "application/pdf"\n    path: "elsewhere.pdf"\n')
+    found = check_card(text)
+    assert [f.code for f in found] == ["duplicate_key:path"] and "files[0].path" in found[0].message
+
+
+def test_the_same_key_in_two_file_entries_is_not_written_twice():
+    assert card().count("    path: ") == 2 and codes(card()) == []
+
+
+@pytest.mark.parametrize("shape", ['\n  - "Share Purchase Agreement"', '\n  en: "Share Purchase Agreement"'],
+                         ids=["list", "map"])
+@pytest.mark.parametrize("field", vocab.ONE_VALUE)
+def test_a_one_value_field_written_as_a_list_or_a_map(field, shape):
+    found = check_card(reshape(field, shape))
+    assert [f.code for f in found] == [f"bad_shape:{field}"]      # one slip, one finding
+    assert found[0].level == "problem" and field in found[0].message
+
+
+@pytest.mark.parametrize("field", vocab.LIST_FIELDS)
+@pytest.mark.parametrize("shape", [
+    ' "Buyer Ltd"',                              # one value where a list belongs
+    '\n  buyer: "Buyer Ltd"',                    # a map
+    '\n  - "Buyer Ltd"\n  -\n    - "nested"',    # a list inside the list
+    '\n  - "Buyer Ltd"\n  - name: "nested"',     # a map inside the list
+    '\n  - "Buyer Ltd"\n  - " "',                # an item with nothing in it
+], ids=["one-value", "map", "list-in-list", "map-in-list", "blank-item"])
+def test_a_list_field_that_is_not_a_list_of_plain_values(field, shape):
+    found = check_card(reshape(field, shape))
+    assert [f.code for f in found] == [f"bad_shape:{field}"] and field in found[0].message
+
+
+def test_list_fields_may_be_empty_or_left_out():
+    assert codes(card(parties="[]", replaces="[]")) == [] and codes(card(parties=None)) == []
+
+
+def test_a_file_entry_that_is_not_a_block_of_fields():
+    found = check_card(reshape("files", '\n  - "50-Contracts/x_th-91be07.pdf"'))
+    assert [f.code for f in found] == ["bad_shape:files", "no_original"] and "files[0]" in found[0].message
+
+
+def test_a_file_entry_field_that_is_not_one_value():
+    found = check_card(card().replace('    pages: "12"', '    pages:\n      - "12"'))
+    assert [f.code for f in found] == ["bad_shape:files"] and "files[0].pages" in found[0].message
+    assert codes(card().replace('role: "text"', 'role:\n      - "text"')) == ["bad_shape:files"]
+
+
+def test_a_field_the_baseline_does_not_name_is_left_to_the_guide():
+    assert codes(reshape("signatories", '\n  - "A. Example"')) == []
+
+
+def test_a_title_of_spaces_is_missing():
+    assert codes(card(title=" ")) == ["missing_field:title"]
+
+
+@pytest.mark.parametrize("change", [
+    ('\n    path: "50-Contracts/_records/2026-06-30_share-purchase-agreement_th-91be07.text.md"', ""),
+    ('    path: "50-Contracts/_records/', '    typo: "50-Contracts/_records/'),
+    ('    path: "50-Contracts/_records/2026-06-30_share-purchase-agreement_th-91be07.text.md"', '    path: ""'),
+])
+def test_every_file_entry_needs_a_path(change):
+    found = check_card(card().replace(*change))
+    assert [f.code for f in found] == ["missing_field:files"]
+    assert "files[1]" in found[0].message and "path" in found[0].message
+
+
+def test_an_original_without_a_path():
+    text = card().replace('\n    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.pdf"', "")
+    assert codes(text) == ["missing_field:files", "no_original"]
+
+
+def test_file_entries_are_numbered_as_written():
+    # The entry that is not a block still counts: the text entry is files[2].
+    files = card().split("files:")[1].split("\n```")[0]
+    assert files.count("- role:") == 2
+    text = reshape("files", '\n  - "stray"' + files.replace('\n    text_status: "text-layer"', ""))
+    found = {f.code: f.message for f in check_card(text)}
+    assert set(found) == {"bad_shape:files", "missing_field:text_status"}
+    assert "files[0]" in found["bad_shape:files"] and "files[2]" in found["missing_field:text_status"]
+
+
+def test_vocab_names_every_field_of_the_baseline_table_once():
+    assert not set(vocab.ONE_VALUE) & set(vocab.LIST_FIELDS)
+    assert set(vocab.REQUIRED) - {"files"} <= set(vocab.ONE_VALUE)

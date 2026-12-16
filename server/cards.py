@@ -2,8 +2,8 @@
 
 A card is UTF-8 Markdown that opens with a fenced ``yaml`` header, then a
 body with ``## Summary`` and ``## History``. ``check_card`` reports facts
-only (quoting, list style, vocabularies, dates, names, size); it never
-raises on bad input and never rewrites anything.
+only (quoting, list style, a key written twice, field shapes, vocabularies,
+dates, names, size); it never raises on bad input and never rewrites anything.
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def _problem(code: str, message: str) -> Finding:
 
 
 class _Frame:
-    __slots__ = ("is_map", "is_flow", "expect_key", "key", "index")
+    __slots__ = ("is_map", "is_flow", "expect_key", "key", "index", "keys")
 
     def __init__(self, is_map: bool, is_flow: bool):
         self.is_map = is_map
@@ -120,6 +120,7 @@ class _Frame:
         self.expect_key = True
         self.key = None
         self.index = 0
+        self.keys = set()  # the keys this mapping has had so far
 
 
 def _where(stack: list[_Frame]) -> str:
@@ -134,15 +135,18 @@ def _where(stack: list[_Frame]) -> str:
 
 
 def _style_findings(header_text: str) -> list[Finding]:
-    """Quoting and list style, read from PyYAML's event stream.
+    """Quoting, list style and keys written twice, read from PyYAML's event stream.
 
     A stack of open collections tells whether a scalar is a key (exempt) or a
     value (must be double-quoted, ``style == '"'``). A flow collection
     (``flow_style is True``) is allowed only as the empty sequence ``[]``.
+    A key a mapping already has is a problem: the loader keeps the last value
+    and says nothing, so the other one would vanish.
     """
     events = list(yaml.parse(header_text, Loader=yaml.BaseLoader))
     unquoted: list[Finding] = []
     flows: list[Finding] = []
+    twice: list[Finding] = []
     stack: list[_Frame] = []
     flow_depth = 0
 
@@ -164,7 +168,14 @@ def _style_findings(header_text: str) -> list[Finding]:
             node_done()
         elif isinstance(event, (ScalarEvent, AliasEvent)):
             if is_key:
-                stack[-1].key = event.value if isinstance(event, ScalarEvent) else "*alias"
+                top = stack[-1]
+                top.key = event.value if isinstance(event, ScalarEvent) else "*alias"
+                if top.key in top.keys:
+                    twice.append(_problem(
+                        f"duplicate_key:{top.key}",
+                        f"{_where(stack)} is written twice, and only one value can stand: keep one line",
+                    ))
+                top.keys.add(top.key)
             elif stack and getattr(event, "style", None) != '"':
                 unquoted.append(_problem(
                     f"unquoted_value:{field}",
@@ -184,7 +195,7 @@ def _style_findings(header_text: str) -> list[Finding]:
             if is_flow:
                 flow_depth += 1
             stack.append(_Frame(isinstance(event, MappingStartEvent), is_flow))
-    return unquoted + flows
+    return unquoted + flows + twice
 
 
 def _allowed(value, allowed: frozenset) -> bool:
@@ -227,72 +238,117 @@ def _expected_name_date(header: dict) -> str | None:
     return "-".join(parts + ["00"] * (3 - len(parts)))
 
 
-def _file_entries(header: dict) -> list[dict]:
+def _file_entries(header: dict) -> list[tuple[int, dict]]:
+    """The entries of ``files`` that are blocks of fields, each with its place in the list."""
     files = header.get("files")
-    return [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+    return [(n, f) for n, f in enumerate(files) if isinstance(f, dict)] if isinstance(files, list) else []
+
+
+def _blank(value) -> bool:
+    """Nothing there: absent, empty, or only spaces."""
+    return value is None or (isinstance(value, str) and not value.strip())
 
 
 def _missing(header: dict, field: str) -> bool:
     if field == "files":
         return not isinstance(header.get("files"), list)
-    return field not in header or header[field] in ("", None)
+    return _blank(header.get(field))
+
+
+def _shape_findings(header: dict) -> list[Finding]:
+    """A list or a block where one value belongs, or the other way round.
+
+    Only for the fields the baseline's table names: such a value would pass
+    every other check and then be dropped from the index row without a word.
+    """
+    out: list[Finding] = []
+    for field in vocab.ONE_VALUE:
+        if field in header and not isinstance(header[field], str):
+            out.append(_problem(f"bad_shape:{field}",
+                                f"{field} must be one double-quoted value, not a list or a block of fields"))
+    for field in vocab.LIST_FIELDS:
+        value = header.get(field)
+        if field in header and not (isinstance(value, list)
+                                    and all(isinstance(item, str) and item.strip() for item in value)):
+            out.append(_problem(f"bad_shape:{field}",
+                                f"{field} must be a block-style list, one \"- \" line per value, "
+                                "each one double-quoted value (or [] for none)"))
+    files = header.get("files")
+    for n, entry in enumerate(files if isinstance(files, list) else []):
+        if not isinstance(entry, dict):
+            out.append(_problem("bad_shape:files",
+                                f"files[{n}] must be a block of fields (role, path, ...), not a single value"))
+            continue
+        for key, value in entry.items():
+            if not isinstance(value, str):
+                out.append(_problem("bad_shape:files", f"files[{n}].{key} must be one double-quoted value"))
+    return out
 
 
 def _header_findings(header: dict) -> list[Finding]:
     out: list[Finding] = []
     files = _file_entries(header)
+    # The value checks below read only the fields that hold one value: a field
+    # with the wrong shape is one finding (bad_shape), not two.
+    plain = {field: value for field, value in header.items() if isinstance(value, str)}
 
     # missing_field
     for field in vocab.REQUIRED:
         if _missing(header, field):
             what = "a block-style list (or [] for a missing record)" if field == "files" else "a value"
             out.append(_problem(f"missing_field:{field}", f"{field} is required: give it {what}"))
-    language = header.get("language")
-    if not _missing(header, "language") and language not in ("en", "unknown") and _missing(header, "title_en"):
+    language = plain.get("language")
+    if not _missing(plain, "language") and language not in ("en", "unknown") and _missing(header, "title_en"):
         out.append(_problem("missing_field:title_en",
                             "title_en is required when language is not \"en\": give an English gloss of the title"))
-    for n, entry in enumerate(files):
+    for n, entry in files:
+        if _blank(entry.get("path")):
+            out.append(_problem("missing_field:files",
+                                f"files[{n}]: every file needs a path, from the archive root"))
         if entry.get("role") == "text" and entry.get("text_status") in (None, ""):
             out.append(_problem("missing_field:text_status",
                                 f"files[{n}]: a text file needs text_status, one of "
                                 + ", ".join(sorted(vocab.TEXT_STATUSES))))
 
+    # bad_shape
+    out.extend(_shape_findings(header))
+
     # bad_value
     for field, allowed in (("type", vocab.TYPES), ("status", vocab.STATUSES), ("access", vocab.ACCESS)):
-        value = header.get(field)
+        value = plain.get(field)
         if field == "access" and value == "":
             continue
-        if field in header and not _missing(header, field) and not _allowed(value, allowed):
+        if not _missing(plain, field) and not _allowed(value, allowed):
             out.append(_problem(f"bad_value:{field}",
                                 f"{field} is {value!r}; expected one of: " + ", ".join(sorted(allowed))))
-    for n, entry in enumerate(files):
+    for n, entry in files:
         for key, allowed in (("role", vocab.ROLES), ("text_status", vocab.TEXT_STATUSES)):
             value = entry.get(key)
-            if key in entry and value != "" and not _allowed(value, allowed):
+            if isinstance(value, str) and value != "" and not _allowed(value, allowed):
                 out.append(_problem(f"bad_value:{key}",
                                     f"files[{n}].{key} is {value!r}; expected one of: "
                                     + ", ".join(sorted(allowed))))
 
     # unknown_retention
-    retention = header.get("retention")
-    if not _missing(header, "retention") and not _allowed(retention, vocab.RETENTION):
+    retention = plain.get("retention")
+    if not _missing(plain, "retention") and not _allowed(retention, vocab.RETENTION):
         out.append(Finding("warning", "unknown_retention",
                            f"retention {retention!r} is not a baseline class ("
                            + ", ".join(sorted(vocab.RETENTION))
                            + "); fine if the GUIDE adds it"))
 
     # bad_id
-    id_ = header.get("id")
-    if not _missing(header, "id") and not (isinstance(id_, str) and _ID.fullmatch(id_)):
+    id_ = plain.get("id")
+    if not _missing(plain, "id") and not _ID.fullmatch(id_):
         out.append(_problem("bad_id", f"id {id_!r} must look like \"th-91be07\" "
                                       "(prefix, hyphen, 6+ lowercase hex) or \"th-x261215a\" for a placeholder"))
 
     # bad_date
     for field, partial in (("date", True), ("status_as_of", False), ("filed", False)):
-        if not _missing(header, field) and not _date_ok(header[field], partial=partial):
+        if not _missing(plain, field) and not _date_ok(plain[field], partial=partial):
             expected = ("a real YYYY-MM-DD, YYYY-MM, YYYY or \"unknown\"" if partial
                         else "a real YYYY-MM-DD")
-            out.append(_problem(f"bad_date:{field}", f"{field} is {header[field]!r}; expected {expected}"))
+            out.append(_problem(f"bad_date:{field}", f"{field} is {plain[field]!r}; expected {expected}"))
 
     # files_on_missing / no_original
     if isinstance(header.get("files"), list):
@@ -301,7 +357,7 @@ def _header_findings(header: dict) -> list[Finding]:
                 out.append(_problem("files_on_missing",
                                     "a missing record has no files: write files: []"))
         else:
-            originals = [f for f in files if f.get("role") == "original"]
+            originals = [f for _, f in files if f.get("role") == "original"]
             if not originals:
                 out.append(_problem("no_original", "files needs an entry with role \"original\""))
             elif not any(_original_complete(f) for f in originals):
