@@ -526,3 +526,17 @@ def test_a_page_that_stays_unreadable_is_named_wherever_scan_is_told():
     reason = next(line for line in ref("baseline-v1").splitlines() if line.startswith("1. `not read yet: read it from the image`"))
     assert "it stays `unreadable` only where you cannot read the image or the page is not to be copied" in reason
     assert "the upgrade stays open until the card is recovered or the row is shown to be stale" in ref("changelog")
+
+
+def test_every_place_that_tells_a_page_to_be_written_scan_names_the_pages_that_stay_unreadable():
+    # One rule, said in six places: wherever a page is told to be read and written `scan`, the two
+    # that stay `unreadable` (image cannot be read; not to be copied) are within reach of the sentence.
+    upgrade = ref("changelog")
+    assert "the first that fits a page decides it" in upgrade and "It stays left out" in upgrade
+    assert "left out before that line was asked for" in upgrade
+    rule = next(line for line in ref("migrate-legacy").splitlines() if line.startswith("3. "))
+    assert "it stays `unreadable` where you cannot read its image or where it is not to be copied" in rule
+    pages = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Pages.**"))
+    assert "A page stays `unreadable` only where you cannot read its image, or where the GUIDE or the operator says" in pages
+    marker = next(line for line in ref("baseline-v1").splitlines() if line.startswith("- `[p.N | unreadable]`"))
+    assert "It stays `unreadable` only if you could not read the image, with one exception" in marker
