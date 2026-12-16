@@ -945,3 +945,16 @@ def test_a_form_field_written_into_the_page_itself_is_read_like_any_other(flags,
     c = _convert(raw_pdf([(300, 400, 0, _text("Signature"))], page=inline))
     assert _states(c) == ["text"] and c.look_at == [1]
     assert ("- Account: bob" in c.text_copy.pages[0].body) is listed
+
+
+def test_a_space_nobody_sees_hides_nothing():
+    # Some word processors write the spaces of a line with no opacity, or invisibly:
+    # a space holds no reading, so it neither refuses a page nor counts as text under a picture.
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    page.insert_text((40, 60), "Statement of account for the year")
+    page.insert_text((40, 120), "     ", fill_opacity=0)
+    c = _convert(fixtures._doc_bytes(doc))
+    assert _states(c) == ["text"] and c.look_at == [] and "Statement of account" in c.text_copy.pages[0].body
+    invisible = _convert(raw_pdf([(600, 800, 0, fixtures.clauses(5) + fixtures.line("   ", 200, mode=3))]))
+    assert _states(invisible) == ["text"] and invisible.look_at == []

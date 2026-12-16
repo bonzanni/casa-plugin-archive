@@ -172,7 +172,8 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
     only invisibly, and how many of the visible ones lie under a later picture.
 
     A glyph is counted once, by what it is and where it stands: text drawn with
-    fill and stroke comes twice in the trace. Only a glyph that stands on the
+    fill and stroke comes twice in the trace. A space is no glyph here: it shows
+    nothing and hides nothing. Only a glyph that stands on the
     part of the page that shows counts (a CropBox can cut text off, and the
     page's text does not hold it). It is hidden when every span that draws it
     is invisible (render mode 3, or no opacity at all), and under when its origin lies inside the box of a
@@ -185,7 +186,9 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
     seen: dict[tuple, tuple[bool, int]] = {}  # (glyph, origin) -> (hidden so far, last step that draws it)
     for span in page.get_texttrace():
         invisible = span["type"] == _INVISIBLE or span.get("opacity", 1) == 0
-        for _, glyph, origin, _ in span["chars"]:
+        for code, glyph, origin, _ in span["chars"]:
+            if code > 0 and chr(code).isspace():
+                continue  # a space holds no reading: some word processors write theirs with no opacity
             if not (0 <= origin[0] <= width and 0 <= origin[1] <= height):
                 continue  # outside the part of the page that shows: get_text() gives no such text either
             hidden, last = seen.get((glyph, origin), (True, -1))
