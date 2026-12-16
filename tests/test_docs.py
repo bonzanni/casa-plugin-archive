@@ -7,8 +7,11 @@ ones the tools enforce.
 import re
 from pathlib import Path
 
+import json
+
 import yaml
 
+import archive_server
 import index
 import references
 import textcopy
@@ -101,6 +104,54 @@ def test_a_filing_is_one_index_edit_and_leaves_no_problem():      # ruling R10
     separator = "|---|---|---|---|---|---|---|"
     assert _levels(check_index(_one_edit(index_with(rows=0), separator, separator + "\n" + new))) == [
         ("warning", "count_mismatch")]
+
+def test_a_document_that_completes_a_missing_card_keeps_one_card_and_one_row():
+    # Through the tools, on the worked index: the lease its `missing` row waits for arrives.
+    worked = fenced(ref("baseline-v1"), "index-example")
+    lease = dict(id="th-x261215a", title="Huurovereenkomst kantoor", title_en="Office lease", language="nl",
+                 date="2024-03-01", parties='\n  - "Test Holding B.V."\n  - "Landlord B.V."')
+    old_row = archive_server.index_row(card(**lease, status="missing", files="[]", original_held_by="paper: office safe"))
+    assert old_row in worked.splitlines()
+    name = "2024-03-01_huurovereenkomst-kantoor_th-x261215a"          # the id stays; the card keeps its name
+    files = ('\n  - role: "original"'
+             f'\n    path: "50-Contracts/{name}.pdf"'
+             '\n    format: "application/pdf"'
+             '\n    bytes: "48213"'
+             f'\n    sha256: "{SHA256}"'
+             '\n  - role: "text"'
+             f'\n    path: "50-Contracts/_records/{name}.text.md"'
+             '\n    text_status: "scan"')
+    completed = card(**lease, files=files)                            # final, "this file"
+    assert json.loads(archive_server.check(completed, f"{name}.md")) == {"kind": "card", "problems": [], "warnings": []}
+    new_row = archive_server.index_row(completed)
+    assert new_row.startswith("| th-x261215a |") and new_row.endswith(f"| final | Test Holding B.V.; Landlord B.V. | {name}.pdf |")
+    replaced = _one_edit(worked, old_row, new_row)                    # in place of the old row: nothing to report
+    assert json.loads(archive_server.check(replaced, "INDEX.md")) == {"kind": "index", "problems": [], "warnings": []}
+    last = index.index_row(fenced(ref("baseline-v1"), "card-example"))
+    added = json.loads(archive_server.check(_one_edit(worked, last, last + "\n" + new_row), "INDEX.md"))
+    assert [p["code"] for p in added["problems"]] == ["duplicate_id:th-x261215a"]   # added like a new filing: the id twice
+    # While its date was unknown the card took its name from `filed`; with the date known, the name changes.
+    unknown = card(**{**lease, "date": "unknown"}, status="missing", files="[]", original_held_by="paper: office safe")
+    waiting_name = "2026-12-14_huurovereenkomst-kantoor_th-x261215a.md"
+    assert json.loads(archive_server.check(unknown, waiting_name))["problems"] == []
+    assert [p["code"] for p in json.loads(archive_server.check(completed, waiting_name))["problems"]] == ["name_mismatch"]
+
+
+def test_the_skill_says_how_a_missing_card_is_completed():
+    lines = read("SKILL.md").splitlines()
+    at = {key: next(n for n, line in enumerate(lines) if key in line) for key in (
+        "**Look before you file.**", "**Index row.**", "**If it completes a `missing` card.**", "5. **Tell the operator")}
+    look, bullet = lines[at["**Look before you file.**"]], lines[at["**If it completes a `missing` card.**"]]
+    assert "keep its id" in look and '"If it completes a `missing` card"' in look       # step 2 points forward
+    assert at["**Index row.**"] < at["**If it completes a `missing` card.**"] < at["5. **Tell the operator"]   # in step 4
+    for words in ("no second card", "no second row", "`edit_text_file`", "`etag`", "`check`", "`update_file`", "`index_row`",
+                  "takes the place of its old one", "not a place after the last row"):
+        assert words in bullet, words
+    baseline = ref("baseline-v1")
+    indexes = baseline[baseline.index("## Indexes"):baseline.index("<!-- index-example -->")]
+    assert "takes the place of its `missing` row" in indexes
+    assert "stays when the document arrives" in baseline                                 # the id
+
 
 def test_a_legacy_dump_listed_as_migrate_legacy_says_passes_the_check():
     # A spreadsheet original and its legacy text dump: no page-marked text on either entry.
