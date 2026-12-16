@@ -8,8 +8,9 @@ file or handoff I/O here.
 The state of a page, decided in ``_state`` and nowhere else, in this order:
 
 * no text: ``unreadable``;
-* any glyph drawn invisibly (how a scanner writes its own reading of the
-  image, or a signing tool its placeholder): ``unreadable``, and none of the
+* any glyph drawn invisibly, in render mode 3 or with no opacity (how a
+  scanner writes its own reading of the image, or a signing tool its
+  placeholder): ``unreadable``, and none of the
   page's text is kept;
 * at least half of its glyphs under an image drawn after them (how some
   scanners store their reading behind the scan): ``unreadable``, none kept;
@@ -171,17 +172,22 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
     only invisibly, and how many of the visible ones lie under a later picture.
 
     A glyph is counted once, by what it is and where it stands: text drawn with
-    fill and stroke comes twice in the trace. It is hidden when every span that
-    draws it is invisible, and under when its origin lies inside the box of a
+    fill and stroke comes twice in the trace. Only a glyph that stands on the
+    part of the page that shows counts (a CropBox can cut text off, and the
+    page's text does not hold it). It is hidden when every span that draws it
+    is invisible (render mode 3, or no opacity at all), and under when its origin lies inside the box of a
     picture whose step comes after every span that draws it. The trace's
     ``seqno`` and the position in ``get_bboxlog()`` count the same drawing
     steps, and both give positions in the same frame (the page before any
     rotation, shifted by its CropBox).
     """
+    width, height = _size(page)
     seen: dict[tuple, tuple[bool, int]] = {}  # (glyph, origin) -> (hidden so far, last step that draws it)
     for span in page.get_texttrace():
-        invisible = span["type"] == _INVISIBLE
+        invisible = span["type"] == _INVISIBLE or span.get("opacity", 1) == 0
         for _, glyph, origin, _ in span["chars"]:
+            if not (0 <= origin[0] <= width and 0 <= origin[1] <= height):
+                continue  # outside the part of the page that shows: get_text() gives no such text either
             hidden, last = seen.get((glyph, origin), (True, -1))
             seen[(glyph, origin)] = (hidden and invisible, max(last, span["seqno"]))
     if not seen:
@@ -198,15 +204,20 @@ def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
     return len(seen), hidden, covered
 
 
+def _size(page: pymupdf.Page) -> tuple[float, float]:
+    """Width and height of the page as it lies before any rotation: ``page.rect``
+    is the page as it shows, with the two swapped by a quarter turn."""
+    return (page.rect.width, page.rect.height)[::-1 if page.rotation % 180 else 1]
+
+
 def _image_share(page: pymupdf.Page) -> float:
     """Share of the page its images cover, measured in the page as it lies before any rotation.
 
     ``get_image_info`` gives its boxes in that frame, and ``page.rect`` is the
     same page from (0, 0) with width and height swapped by a quarter turn.
     """
-    size = (page.rect.width, page.rect.height)[::-1 if page.rotation % 180 else 1]
     boxes = [info["bbox"] for info in page.get_image_info()]
-    return _covered_share(boxes, pymupdf.Rect(0, 0, *size))
+    return _covered_share(boxes, pymupdf.Rect(0, 0, *_size(page)))
 
 
 def _state(text: str, plain: str, glyphs: tuple[int, int, int], image_share: float) -> tuple[str, bool]:
@@ -236,8 +247,12 @@ def _reads_oddly(text: str) -> bool:
 
 def _hidden(doc: pymupdf.Document, widget) -> bool:
     """The form field's annotation carries the Hidden flag: the page does not show it."""
-    kind, value = doc.xref_get_key(widget.xref, "F")
-    return kind == "int" and bool(int(value) & pymupdf.PDF_ANNOT_IS_HIDDEN)
+    if widget.xref > 0:
+        kind, value = doc.xref_get_key(widget.xref, "F")
+        flags = int(value) if kind == "int" else 0
+    else:  # a field written into the page's own dictionary has no object to look the flag up in
+        flags = getattr(getattr(widget, "_annot", None), "flags", 0) or 0
+    return bool(flags & pymupdf.PDF_ANNOT_IS_HIDDEN)
 
 
 def _form_text(widgets: list) -> str:

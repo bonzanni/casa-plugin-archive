@@ -892,3 +892,56 @@ def test_mupdf_diagnostics_stay_quiet():
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([server, os.path.join(server, "vendor")])}
     run = subprocess.run([sys.executable, "-c", _QUIET_CHECK], input=doc.tobytes(), capture_output=True, env=env)
     assert (run.returncode, run.stdout, run.stderr) == (0, b"", b"")
+
+
+# --- review round 1 of the 0.1.1 change ----------------------------------------
+
+_TWO_UP = "/CropBox [0 0 330 800]"  # the page shows only its left part
+
+
+def _right_side(lines: int, mode: int = 0) -> str:
+    return "".join(fixtures.line(f"{n:02d} text the page does not show", 760 - 14 * n, mode, x=340) for n in range(lines))
+
+
+def test_text_outside_the_part_of_the_page_that_shows_does_not_count():
+    # A two-up scan cropped to its left half: the reading behind the picture is
+    # all of the text the page gives, however much text lies outside the crop.
+    content = fixtures.clauses(5) + _right_side(40) + fixtures.picture(0, 0, 330, 800)
+    c = _convert(raw_pdf([(600, 800, 0, content)], page=_TWO_UP))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+    # The same without the crop: a fifth of the text is under the picture, and the page keeps its text.
+    whole = _convert(raw_pdf([(600, 800, 0, content)]))
+    assert _states(whole) == ["text"] and whole.why[0]["reason"] == pdf_text.REASONS[1]
+
+
+def test_hidden_text_outside_the_part_of_the_page_that_shows_refuses_nothing():
+    content = fixtures.clauses(5) + _right_side(3, mode=3)
+    c = _convert(raw_pdf([(600, 800, 0, content)], page=_TWO_UP))
+    body = c.text_copy.pages[0].body
+    assert _states(c) == ["text"] and body.startswith("00 The parties") and "does not show" not in body
+
+
+def test_text_drawn_with_no_opacity_is_hidden_text():
+    # Another way a tool stores a reading nobody sees: fully transparent text.
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    page.insert_text((40, 60), "Statement of account")
+    page.insert_text((40, 120), "Balance due 9876", fill_opacity=0)
+    c = _convert(fixtures._doc_bytes(doc))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
+
+
+def test_text_drawn_again_over_the_picture_is_not_under_it():
+    # The same glyphs before and after the picture: what counts is the last time each is drawn.
+    content = fixtures.clauses(5) + fixtures.full_picture() + fixtures.clauses(5)
+    c = _convert(raw_pdf([(600, 800, 0, content)]))
+    assert _states(c) == ["text"] and "The" in c.text_copy.pages[0].body and not c.why[0]["reason"] == pdf_text.REASONS[1]
+
+
+@pytest.mark.parametrize("flags, listed", [("", True), ("/F 4", True), ("/F 2", False)])
+def test_a_form_field_written_into_the_page_itself_is_read_like_any_other(flags, listed):
+    # A field with no object of its own (v0.1.0 read it; its hidden flag is read from the field itself).
+    inline = f"/Annots [<< /Subtype /Widget /FT /Tx {flags} /Rect [20 20 160 60] /V (bob) /T (Account) >>]"
+    c = _convert(raw_pdf([(300, 400, 0, _text("Signature"))], page=inline))
+    assert _states(c) == ["text"] and c.look_at == [1]
+    assert ("- Account: bob" in c.text_copy.pages[0].body) is listed
