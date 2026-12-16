@@ -14,8 +14,9 @@ import references
 import textcopy
 import vocab
 from cards import check_card
-from fixtures import SHA256, card, index_with
+from fixtures import SHA256, card, index_with, raw_pdf
 from index import check_index
+from pdf_text import convert
 
 _SKILL = Path(__file__).resolve().parent.parent / "skills" / "archive"
 CARD_NAME = "2026-06-30_share-purchase-agreement_th-91be07.md"
@@ -186,6 +187,34 @@ def test_placeholders_are_one_notation_and_each_file_says_what_it_means():
 def test_the_skill_says_how_to_write_a_blank_page_and_end_a_log_line():
     text = read("SKILL.md")
     assert "`(blank page)`" in text and "line break" in text
+
+
+def test_every_text_says_a_year_folder_holds_originals_only():
+    # One _records/ and one INDEX.md per section for all its years, until its index is split by year.
+    texts = {"SKILL.md": read("SKILL.md"), **{name: ref(name) for name in (
+        "baseline-v1", "define-archive", "guide-template", "readme-template", "migrate-legacy")}}
+    for name, text in texts.items():
+        assert re.search(r"year folders?\b[^.\n]*\boriginals\b", text), name
+        for reversed_reading in ("its own INDEX.md and _records/", "whether the section was yearly from the start"):
+            assert reversed_reading not in text, name
+    baseline = texts["baseline-v1"]
+    assert "originals only" in baseline.split("```")[1]                  # the layout
+    assert "split by year" in baseline[baseline.index("## Indexes"):baseline.index("<!-- index-example -->")]
+    assert "split by year" in baseline[baseline.index("## What `check` reports"):]
+    assert "one `_records/` and one `INDEX.md`" in texts["SKILL.md"]
+
+
+def test_migrate_legacy_goes_by_a_pages_state_not_by_look_at():
+    # look_at lists a page with its own text beside one with none: only the state tells them apart.
+    image = "q 300 0 0 {height} 0 0 cm /I Do Q "
+    pdf = raw_pdf([(300, 400, 0, image.format(height=120) + "BT /F 12 Tf 20 300 Td (Total 900) Tj ET"),
+                   (300, 400, 0, image.format(height=400))])
+    c = convert(pdf, "th-1", "x.pdf", "2026-12-16", "0.1.0")
+    assert c.look_at == [1, 2] and [p.state for p in c.text_copy.pages] == ["text", "unreadable"]
+    rule = next(line for line in ref("migrate-legacy").splitlines() if line.startswith("3. "))
+    assert "lists the pages that have none" not in rule
+    for words in ("`unreadable`", "`scan`", "`look_at`", "`[p.N]` keeps the PDF's own text"):
+        assert words in rule, words
 
 
 def test_readme_names_every_tool_and_the_limits():

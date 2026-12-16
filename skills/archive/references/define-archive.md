@@ -16,7 +16,7 @@ Draft from what you find, and ask only what you cannot find. The operator should
 
 1. **Scope.** Which documents belong and which do not, and where the ones that do not belong go. One archive per owner: a company and a person get one each.
 2. **Owner and id prefix.** The prefix starts every record id (`th-91be07`): a lowercase letter, then up to seven lowercase letters or digits. Two or three letters taken from the owner's name are enough. It never changes afterwards.
-3. **Sections**, in the owner's vocabulary. Numbered folders (`10-Corporate`), about ten at the root, at most three levels deep, year folders where a section is yearly, and `90-Matters` for deals, disputes and projects that start and end. Two starting points, to cut to what the documents show:
+3. **Sections**, in the owner's vocabulary. Numbered folders (`10-Corporate`), about ten at the root, at most three levels deep, year folders for the originals where a section is yearly (`30-Tax/2025/`), and `90-Matters` for deals, disputes and projects that start and end. Two starting points, to cut to what the documents show:
    - a company: `10-Corporate`, `20-Annual-accounts`, `30-Tax`, `40-Banking-finance`, `50-Contracts`, `60-Participations`, `70-Advice-correspondence`, `80-Insurance`, `90-Matters`;
    - a person: `10-Identity-civil`, `20-Estate`, `30-Property-mortgage`, `40-Banking-investments`, `50-Insurance-pensions`, `60-Tax`, `70-Work-income`, `80-Contracts-subscriptions`, `90-Matters`.
 4. **Local rules.** Extra card fields a section needs (a contract's `notice_period`), kinds of document the baseline's `type` list does not name, and local retention. A local kind is not a new `type` value: the list is closed and `check` refuses any other value, so such a document is filed as `other` with a `type_note` saying what it is, and the GUIDE lists the notes in use. Retention may only be longer than the baseline's, never shorter. Give each local rule its reason, so a later reader can tell whether it still applies.
@@ -35,7 +35,7 @@ When the operator has approved, build the empty archive with Drive `create_file`
 
 - the root folder, with `README.md`, `GUIDE.md` and the root `INDEX.md` (the map of sections);
 - `_inbox/` and `00-Notes/`;
-- each section folder, with `_records/` and an `INDEX.md` that has its title, the `Generated from` line with `0 records`, the header row, and under it the separator line `|---|---|---|---|---|---|---|`, which the first filing needs to find (`baseline-v1` shows the form; run `check` on it);
+- each section folder, with `_records/` and an `INDEX.md` that has its title, the `Generated from` line with `0 records`, the header row, and under it the separator line `|---|---|---|---|---|---|---|`, which the first filing needs to find (`baseline-v1` shows the form; run `check` on it). A yearly section gets exactly the same, once: its one `_records/` and one `INDEX.md` serve all its years, and its year folders hold originals only and are made when a year's first document is filed;
 - `_archive/` with `baseline-v1.md`, which is the text `read_reference` gives for `baseline-v1`, word for word, and `log/` with the month's first line (`guide`, "archive defined, approved by the operator").
 
 Then tell the operator, briefly, that the archive is ready and how to add a document.

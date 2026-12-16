@@ -13,13 +13,13 @@ As of {YYYY-MM-DD}. This folder is the document archive of {owner}. It holds {wh
 | `00-Notes` | {name} | Summaries the assistant wrote from the documents; each says which documents it rests on |
 | `_inbox` | | New documents waiting to be filed |
 
-Each folder has an `INDEX.md`: a table of its documents. Open it to see what is there.
+Each numbered folder of documents has one `INDEX.md`: a table of all its documents. Open it to see what is there. Where such a folder is divided into year folders (`2025`, `2026`), those hold the originals and nothing else, and the one table covers every year.
 
 ## Finding a document
 
 - Browse to the folder and open its `INDEX.md`, or ask the assistant.
 - Every document has a short code at the end of its file name, such as `th-91be07`. Typing that code in Drive's search finds the document and everything that belongs to it, even if it was moved.
-- Beside each document, in the folder `_records`, there is a card with the same name ending in `.md` (what the document is, in a few lines) and a file ending in `.text.md` (its full text, page by page).
+- Every document has a card, a file with the same name ending in `.md` (what the document is, in a few lines), and a file ending in `.text.md` (its full text, page by page). Both are in the folder `_records` of the document's numbered folder: beside the document, or one level up when the document is in a year folder.
 
 ## Adding a document
 
