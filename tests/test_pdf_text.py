@@ -6,9 +6,7 @@ import sys
 import pymupdf
 import pytest
 
-from cards import unescape
-from fixtures import (empty_pdf, encrypted_pdf, form_pdf, images_pdf, labelled_pdf, odd_labelled_pdf,
-                      raw_pdf, scan_pdf, text_pdf)
+from fixtures import empty_pdf, encrypted_pdf, form_pdf, images_pdf, raw_pdf, scan_pdf, text_pdf
 from pdf_text import IMAGE_SHARE, INVISIBLE_SHARE, LOOK_SHARE, PdfError, convert, render_page
 from textcopy import parse, render
 
@@ -110,6 +108,21 @@ def test_nearly_all_of_the_text_has_to_be_invisible(hidden, shown, state):
     assert _states(c) == [state] and c.look_at == ([1] if state == "scan" else [])
 
 
+@pytest.mark.parametrize("mode", [0, 1, 2], ids=["fill", "stroke", "fill-and-stroke"])
+@pytest.mark.parametrize("hidden, shown, state", [("Invoice 1234567890", "12", "scan"), ("Invoice 123456789", "123", "text")])
+def test_a_visible_glyph_counts_once_however_it_is_drawn(hidden, shown, state, mode):
+    # 18 of 20 characters invisible is a scan, 17 of 20 is not. Text drawn with
+    # fill and stroke comes twice in get_texttrace(); it is on the page once.
+    assert (len(hidden), len(shown)) in ((18, 2), (17, 3))
+    c = _convert(raw_pdf([(300, 800, 0, _text(hidden, mode=3) + _text(shown, mode=mode, y=150))]))
+    assert _states(c) == [state] and c.look_at == ([1] if state == "scan" else [])
+
+
+def test_a_page_drawn_with_fill_and_stroke_is_text():
+    c = _convert(raw_pdf([(300, 800, 0, _text("Invoice 1234567890", mode=2))]))
+    assert _states(c) == ["text"] and c.look_at == []
+
+
 def test_one_invisible_word_on_a_page_of_real_text_changes_nothing():
     doc = pymupdf.open(); page = doc.new_page()
     page.insert_text((72, 100), "The parties agree as follows, and so on for a full line of text.")
@@ -159,6 +172,23 @@ def test_a_complaint_about_the_file_is_not_pinned_on_its_first_page():
     assert _states(c) == ["text", "text"] and c.look_at == []
 
 
+def test_a_warning_the_trace_raises_is_not_a_complaint_about_the_page(monkeypatch):
+    # On a sound pdfTeX file get_texttrace() warns about a font's glyphs where
+    # reading the text and the images did not. The converter calls the trace
+    # for its own purpose, so what the trace says is not about the page.
+    trace = pymupdf.Page.get_texttrace
+
+    def noisy(page):
+        pymupdf.mupdf.fz_warn("FT_Get_Advance(CMR6,3): invalid glyph index")
+        return trace(page)
+
+    monkeypatch.setattr(pymupdf.Page, "get_texttrace", noisy)
+    c = _convert(text_pdf(["one", "two"]))
+    assert _states(c) == ["text", "text"] and c.look_at == []
+    assert pymupdf.TOOLS.mupdf_warnings() == ""          # and nothing stays in the store
+    assert _convert(_damaged_then_sound()).look_at == [1]  # a complaint from reading the page still counts
+
+
 def test_form_values_reach_the_text():
     c = convert(form_pdf({"naam": "Test Holding B.V."}), "th-1", "x.pdf", "2026-12-15", "0.1.0")
     assert "- naam: Test Holding B.V." in c.text_copy.pages[0].body and c.look_at == [1]
@@ -193,75 +223,20 @@ def test_a_hand_written_box_that_is_off_is_left_out():
     assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == []
 
 
-def test_printed_page_labels():
-    c = convert(labelled_pdf(), "th-1", "x.pdf", "2026-12-15", "0.1.0")
-    assert [p.printed for p in c.text_copy.pages] == ["i", "ii", "1"]
-
-
-def test_printed_labels_that_cannot_be_written_are_dropped():
-    # Labels: "a|b", " " (blank), "3" (= the page number), " iv ", "x]y", "c\nd", "e\\f":
-    # every one but "3" is a prefix, and a label with a prefix is never kept.
-    c = convert(odd_labelled_pdf(), "th-1", "x.pdf", "2026-12-15", "0.1.0")
-    assert [p.printed for p in c.text_copy.pages] == [None] * 7
-    assert len(parse(render(c.text_copy)).pages) == 7
-
-
-def _labelled(rules: str, pages: int = 2) -> list:
-    pdf = raw_pdf([(300, 400, 0, _text(f"Page {n}")) for n in range(1, pages + 1)],
-                  catalog=f"/PageLabels << /Nums [{rules}] >>")
-    return [p.printed for p in _convert(pdf).text_copy.pages]
-
-
-@pytest.mark.parametrize("rule, printed", [
-    ("<< /S /r >>", ["i", "ii"]),
-    ("<< /S /R >>", ["I", "II"]),
-    ("<< /S /A >>", ["A", "B"]),
-    ("<< /S /D /St 7 >>", ["7", "8"]),
-    ("<< /S /D >>", [None, None]),                 # the page number itself
-    ("<< >>", [None, None]),                       # a rule with no numbering: an empty label
-    ("<< /St 4 >>", [None, None]),
-])
-def test_plain_numbering_is_kept(rule, printed):
-    assert _labelled(f"0 {rule}") == printed
-
-
-@pytest.mark.parametrize("prefix", [
-    "(A/B-)",              # PyMuPDF reads this as "A"
-    "<FEFF0041002D>",      # "A-" in UTF-16, which PyMuPDF gives back as the hex itself
-    "(/x-)",               # PyMuPDF reads this as no prefix at all
-    "(A.1.-)", "(A[1-)", "(A-)", "(A)", "(Bijlage )",
-])
-@pytest.mark.parametrize("style", ["/S /D", "/S /r /St 5", ""])
-def test_a_label_with_a_prefix_is_never_kept(prefix, style):
-    assert _labelled(f"0 << /P {prefix} {style} >>") == [None, None]
-
-
-def test_a_rule_that_names_its_type_is_not_trusted():
-    # PyMuPDF 1.28.2 reads "/Type /PageLabel" as the prefix "ageLabel".
-    assert _labelled("0 << /Type /PageLabel /S /r >>") == [None, None]
-
-
-def test_pages_before_the_first_label_rule_have_no_label():
-    assert _labelled("1 << /S /r >>", pages=3) == [None, "i", "ii"]
-
-
-def test_no_kept_label_holds_a_character_google_docs_escapes():
-    # Docs puts a backslash before [ ] | and before a full stop that follows a
-    # digit. A kept label is ASCII letters and digits only, so a text copy a
-    # person opened in Docs still parses.
-    c = _convert(raw_pdf([(300, 400, 0, _text("one")), (300, 400, 0, _text("two"))],
-                         catalog="/PageLabels << /Nums [0 << /P (A.1.-) /S /D >> 1 << /S /r /St 4 >>] >>"))
-    assert [p.printed for p in c.text_copy.pages] == [None, "iv"]
-    saved_by_docs = render(c.text_copy).replace("[", "\\[").replace("]", "\\]").replace("|", "\\|")
-    assert "\\[p.2 \\| printed iv\\]" in saved_by_docs
-    assert [p.printed for p in parse(saved_by_docs).pages] == [None, "iv"]
-    for page in c.text_copy.pages:
-        assert page.printed is None or unescape(page.printed) == page.printed and page.printed.isalnum()
-
-
-def test_no_printed_labels():
-    c = convert(text_pdf(["a", "b"]), "th-1", "x.pdf", "2026-12-15", "0.1.0")
-    assert [p.printed for p in c.text_copy.pages] == [None, None]
+@pytest.mark.parametrize("rule", [
+    "<< /S /r >>", "<< /S /A /St 28 >>", "<< /P (A/B-) /S /D >>", "<< /S /D /St 5 0 R >>",
+], ids=["roman", "letters-past-z", "prefix", "indirect-start"])
+def test_a_pdf_with_page_labels_converts_and_carries_none(rule):
+    # v1 writes no printed page label: PyMuPDF's labels cannot be trusted, and
+    # the page number is the citation.
+    pdf = raw_pdf([(300, 400, 0, _text(f"Page {n}")) for n in (1, 2)],
+                  catalog=f"/PageLabels << /Nums [0 {rule}] >>")
+    # Object 5 is spare in a hand-written PDF with no form field: it becomes
+    # the number the last rule points at (same length, so the offsets hold).
+    assert pdf.count(b"5 0 obj\nnull\n") == 1
+    c = _convert(pdf.replace(b"5 0 obj\nnull\n", b"5 0 obj\n15  \n"))
+    assert [p.printed for p in c.text_copy.pages] == [None, None] and c.look_at == []
+    assert "\n[p.1]\n" in render(c.text_copy) and "printed" not in render(c.text_copy)
 
 
 def test_two_hundred_pages():

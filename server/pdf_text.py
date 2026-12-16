@@ -105,13 +105,17 @@ def _covered_share(rects: list[pymupdf.Rect], page: pymupdf.Rect) -> float:
 
 
 def _invisible_share(page: pymupdf.Page) -> float:
-    """Share of the page's drawn characters that are invisible (render mode 3)."""
-    hidden = total = 0
+    """Share of the page's glyphs that are invisible (render mode 3).
+
+    A glyph is counted once, by what it is and where it stands: text drawn with
+    fill and stroke comes twice in the trace.
+    """
+    hidden, shown = set(), set()
     for span in page.get_texttrace():
-        total += len(span["chars"])
-        if span["type"] == _INVISIBLE:
-            hidden += len(span["chars"])
-    return hidden / total if total else 0.0
+        glyphs = hidden if span["type"] == _INVISIBLE else shown
+        glyphs.update((glyph, origin) for _, glyph, origin, _ in span["chars"])
+    total = len(hidden) + len(shown)
+    return len(hidden) / total if total else 0.0
 
 
 def _image_share(page: pymupdf.Page) -> float:
@@ -132,34 +136,6 @@ def _state(text: str, invisible_share: float, image_share: float) -> str:
     return "text"
 
 
-def _label_rules(doc: pymupdf.Document) -> list[tuple[int, str]]:
-    """The PDF's page-label rules as (first page index, rule as MuPDF prints it).
-
-    The unparsed rules, on purpose: ``doc.get_page_labels()`` splits a rule on
-    "/", so it reads the prefix "(A/B-)" as "A" and "(/x-)" as none at all.
-    """
-    return sorted(doc._get_page_labels())
-
-
-def _printed(page: pymupdf.Page, rules: list[tuple[int, str]]) -> str | None:
-    """The printed page label, or None unless it can be trusted.
-
-    A label is a convenience; the page number is the citation. PyMuPDF
-    mis-decodes label prefixes, so a label is kept only when the rule for its
-    page has no prefix entry (plain decimal, roman or letter numbering) and the
-    label is ASCII letters and digits, which no marker and no Google Docs
-    escape can change. (A rule that names its "/Type /PageLabel" is dropped as
-    well: PyMuPDF reads that as a prefix.)
-    """
-    rule = next((text for first, text in reversed(rules) if first <= page.number), None)
-    if rule is None or "/P" in rule:
-        return None
-    label = page.get_label()
-    if not (label.isascii() and label.isalnum()) or label == str(page.number + 1):
-        return None
-    return label
-
-
 def _form_fields(page: pymupdf.Page) -> list[str]:
     lines = []
     for widget in page.widgets():
@@ -174,22 +150,23 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
     doc = _open(pdf)
     try:
         pages, look_at = [], []
-        rules = _label_rules(doc)
         for index in range(doc.page_count):
             pymupdf.TOOLS.reset_mupdf_warnings()  # so what is read below is about this page
             page = doc[index]
             number = index + 1
             text = page.get_text(sort=True).strip()
             image_share = _image_share(page)
-            state = _state(text, _invisible_share(page), image_share)
             fields = _form_fields(page)
+            # MuPDF's own words about reading the page; never shown, only counted.
+            # Read before the trace below, which can warn about a sound page's fonts.
+            complaints = pymupdf.TOOLS.mupdf_warnings()
+            state = _state(text, _invisible_share(page), image_share)
             body = text
             if fields:
                 body = "\n\n".join(part for part in (text, "Form fields:\n" + "\n".join(fields)) if part)
-            complaints = pymupdf.TOOLS.mupdf_warnings()  # MuPDF's own words; never shown, only counted
             if state != "text" or image_share > LOOK_SHARE or fields or complaints:
                 look_at.append(number)
-            pages.append(Page(number, state, body, _printed(page, rules)))
+            pages.append(Page(number, state, body))  # no printed page label in v1: the page number is the citation
     finally:
         doc.close()
         pymupdf.TOOLS.reset_mupdf_warnings()  # the store only grows otherwise

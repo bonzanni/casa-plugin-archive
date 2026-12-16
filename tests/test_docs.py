@@ -63,7 +63,7 @@ def test_skill_points_at_every_reference_and_tool():
 
 def test_no_agent_is_named_and_no_removed_machinery_returns():
     everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
-    for word in ("Ellen", "lawyer", "unconfirmed:", "ocr-checked", "confirm |"): assert word not in everything
+    for word in ("Ellen", "lawyer", "unconfirmed:", "ocr-checked", "confirm |", "| printed"): assert word not in everything
 
 def test_the_guide_template_declares_the_baseline():
     assert ref("guide-template").splitlines()[2] == "Follows baseline: casa-archive v1"

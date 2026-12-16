@@ -143,7 +143,7 @@ It opens with a fenced `yaml` header (`id`, `source` (the original's path), `sou
 - `[p.N | scan]`: the page is an image, and its text is a reading of that image: yours, made with `page_image`, or a scanner's hidden text layer that you compared with the image. It can be misread.
 - `[p.N | unreadable]`: the page has not been read: its text is empty or incomplete. `pdf_to_text` marks every page it finds no text on this way; it stays so only if you could not read the image either.
 
-`N` counts pages from 1, as a PDF viewer does, and is the number to cite. A printed page label that differs is added as `[p.3 | printed i]`. Filled form fields are listed under `Form fields:` in the page's text. A line of the document's own text that looks like a marker is stored with a backslash in front (`\[p.3]`): it is text, not a page break. The copy's `text_status` follows from its pages: `partial` when at least one page is unreadable, otherwise `scan` when at least one page was read from an image, otherwise `text-layer`.
+`N` counts pages from 1, as a PDF viewer does, and is the number to cite, also where the page itself prints another number (`iv`, `A-3`). Filled form fields are listed under `Form fields:` in the page's text. A line of the document's own text that looks like a marker is stored with a backslash in front (`\[p.3]`): it is text, not a page break. The copy's `text_status` follows from its pages: `partial` when at least one page is unreadable, otherwise `scan` when at least one page was read from an image, otherwise `text-layer`.
 
 ## Indexes
 
