@@ -452,7 +452,8 @@ def test_a_restricted_record_goes_before_quotation_and_the_template_carries_the_
     assert "except from a restricted record when the answer goes to someone else" in skill
     rule = next(line for line in skill.splitlines() if "personal details stay with its owner" in line)
     for words in ("through the agent that asked on their behalf", "do not quote it",
-                  "never give a detail of the kind its Summary names", "where you cannot tell, it is someone else"):
+                  "never give a detail of the kind its Summary names (where it names none, of any kind the GUIDE's rule covers)",
+                  "where you cannot tell, it is someone else"):
         assert words in rule, words
     template = ref("guide-template")
     for words in ("- Restricted records (the default", "One exception, which overrides the sentence before it",
@@ -491,3 +492,13 @@ def test_the_upgrade_replaces_the_baseline_copy_only_when_nothing_is_open_and_na
         assert words in upgrade, words
     readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
     assert "The agent that keeps an archive runs plugin 0.1.1 or later" in readme
+
+
+def test_the_upgrade_leaves_legacy_dumps_alone_and_applies_the_restricted_rule_to_filed_records():
+    upgrade = ref("changelog")
+    for words in ('`text_status` "none" is a dump kept from a legacy archive', "finish that filing first",
+                  "does not hold the upgrade up", "also covers the records already filed",
+                  "a record you did not open was not searched"):
+        assert words in upgrade, words
+    described = archive_server.set_page_text.__doc__
+    assert "left out on purpose" in described and "also a text the PDF gave" in described

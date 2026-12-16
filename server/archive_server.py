@@ -317,7 +317,8 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
     to the handoff folder and returns its path; the one you passed is left as it
     was, so always continue with the path this returns.
 
-    1. Write one page as you read it from its image: pass page, text and state.
+    1. Write one page as you read it from its image, or leave out a page that
+       is not to be copied: pass page, text and state.
     2. Give the text copy its final record: pass record_id and source_path (after
        you have decided the record's id and filed the original).
     Any other combination is refused.
@@ -327,11 +328,15 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
       set_page_text returned it.
     - page: the page number, counting from 1.
     - text: the page's words as you read them from page_image, the whole page;
-      it replaces the page's text. May be empty for an unreadable page.
+      it replaces the page's text, also a text the PDF gave. May be empty for an
+      unreadable page. For a page that the archive's GUIDE or the operator says
+      is not to be copied (a passport copy inside a file): one line in square
+      brackets saying what the page shows and why it was not copied.
     - state: "scan": you read this page from its image (never a machine's
       reading: not a scanner's text layer, not OCR, not Drive's reading of the
-      PDF). "unreadable": you could not read the page from its image; text is
-      then empty or incomplete.
+      PDF). "unreadable": you could not read the page from its image (text is
+      then empty or incomplete), or the page is left out on purpose and text is
+      its bracketed line.
     - record_id: the record's final id; written into the text copy's header.
     - source_path: the original's final path in the archive (for example
       "30-Tax/2025/2025-03-12_aanslag_th-7c21e4.pdf"); written into the header,
