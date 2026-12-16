@@ -480,7 +480,7 @@ def test_a_hash_hit_is_placed_by_a_search_limited_to_the_archive_not_by_walking_
         assert "not treated as a sister's" in text
     upgrade = ref("changelog")
     assert "Work from the cards, and find them in two ways" in upgrade and "`'{root id}' in ancestors and title = '_records'`" in upgrade
-    assert "one that cannot be found keeps the upgrade open" in upgrade and "take them out" in upgrade
+    assert "one that cannot be found in this archive keeps the upgrade open" in upgrade and "take them out" in upgrade
     assert "The new run never gives `scan`, so it says nothing about a stored `scan` page" in upgrade
     assert "Either way the stored text goes" in upgrade and "only an `original` entry must record its hash" in upgrade
     for text in (shared, look):
@@ -540,3 +540,16 @@ def test_every_place_that_tells_a_page_to_be_written_scan_names_the_pages_that_s
     assert "A page stays `unreadable` only where you cannot read its image, or where the GUIDE or the operator says" in pages
     marker = next(line for line in ref("baseline-v1").splitlines() if line.startswith("- `[p.N | unreadable]`"))
     assert "It stays `unreadable` only if you could not read the image, with one exception" in marker
+
+
+def test_a_search_for_the_archives_own_files_names_the_archive():
+    # A record id is not unique across archives, so no text tells an agent to look for a card, a text
+    # copy or an original by name or hash without the archive's root: the one wider search is the
+    # second of "Shared documents", which is there to find a card somewhere else.
+    base = ref("baseline-v1")
+    assert "**A search for the archive's own files names the archive.**" in base
+    assert "is missing, not absent" in base
+    assert "add `and '{root id}' in ancestors` to these two: another archive can hold the same id" in read("SKILL.md")
+    upgrade = ref("changelog")
+    assert "`title contains '{id}' and '{root id}' in ancestors`" in upgrade
+    assert "title contains '{id}'`)" not in upgrade

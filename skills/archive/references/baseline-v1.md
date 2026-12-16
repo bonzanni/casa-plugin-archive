@@ -36,6 +36,8 @@ A card and a text copy sit in their section's `_records/` folder, so a person br
 | `_archive/baseline-v1.md` | the keeper: copied when the archive adopts v1, and again when the plugin's text carries a later date (`changelog` says how) | This text, word for word. Its second line dates it; a copy without that line is the first text, of 2026-12-15 | none |
 | `_archive/log/YYYY-MM.md` | the keeper | The month's log, one line per event | 16 KB a part |
 
+**A search for the archive's own files names the archive.** A record's id, its file names and its hash are not unique across archives: two archives with the same prefix give the same document the same id. So every Drive `search_files` that looks for a card, a text copy or an original of this archive ends with `and '{root id}' in ancestors` (the id of the archive's root folder; `ancestors` covers every folder under it), and every `nextPageToken` is followed. What such a search does not return, although a card or an index names it, is missing, not absent: Drive's search leaves some files out. The one search that goes wider is the second of "Shared documents" below.
+
 ## The record card
 
 One card per logical document: the signed PDF, its Word source and its text copy are files of one record. The card is the record. When the card and an index disagree, the card is right and the row is rewritten from it.
