@@ -222,10 +222,11 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
       a page is under every reason that applies, and a reason with no page is
       left out. The reasons, in this order:
       "not read yet: read it from the image": the page is marked unreadable. It
-      has no text; or its text is stored with a picture of the page (hidden, or
-      under the picture), which is how a scanner stores its own reading, so
-      none of it is kept; or it is mostly a picture with a few words of its
-      own, which are kept and are not the whole page.
+      has no text; or some of its text is hidden (drawn invisibly, with or
+      without a picture on the page) or most of it lies under a picture drawn
+      over it, either of which is how a scanner stores its own reading, so none
+      of the page's text is kept; or it is mostly a picture with a few words of
+      its own, which are kept and are not the whole page.
       "an image is drawn over part of the text: go by the image": a signature,
       a stamp or a pasted picture lies over part of the text, which may hold
       words the page does not show.

@@ -22,7 +22,7 @@ The state of a page, decided in ``_state`` and nowhere else, in this order:
 ``convert`` never gives ``scan``: that state means an agent read the page from
 its image, and only ``set_page_text`` writes it. Code cannot tell what a page
 shows; it refuses the PDF's text only where one of those two facts says the
-text is a machine's reading stored with a picture.
+text may be a machine's reading (a picture need not be on the page).
 
 ``look_at`` is a wider hint than the state: every page listed under one of
 ``REASONS``, each in ``why``. Besides every ``unreadable`` page, it holds a

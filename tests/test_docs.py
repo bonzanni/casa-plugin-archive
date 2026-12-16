@@ -510,7 +510,8 @@ def test_the_re_read_corrects_the_text_copy_and_the_names_too():
     rule = next(line for line in ref("baseline-v1").splitlines() if line.startswith("9. **A filing ends with a re-read.**"))
     for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the text entry's `text_status` as the last `set_page_text` returned it",
                   "A corrected `date` changes everything the filing took from it", "lock it again",
-                  "the original moves to that year's folder (`update_file` with `parentId`, in the same unlocking) and its row to that year's table"):
+                  "the original moves to that year's folder where the section has year folders",
+                  "its row moves to that year's table where the index has year tables; otherwise the row is replaced where it stands"):
         assert words in rule, words
     step = next(line for line in read("SKILL.md").splitlines() if line.startswith("5. **Tell the operator"))
     assert "on the stored card and in the stored text copy" in step and "rule 9" in step
@@ -562,3 +563,11 @@ def test_the_upgrade_agreement_covers_what_the_page_review_finds():
     assert "without a second question, and the report that ends the upgrade (step 5) lists them" in upgrade
     assert "which records became restricted in the pass, and what is still open" in upgrade
     assert 'is made with `orderBy` "modifiedTime desc"' in ref("baseline-v1")
+
+
+def test_the_conversion_tool_explains_hidden_text_without_a_picture():
+    doc = " ".join(archive_server.pdf_to_text.__doc__.split())
+    assert "some of its text is hidden (drawn invisibly, with or without a picture on the page)" in doc
+    assert "most of it lies under a picture drawn over it" in doc
+    assert "any hidden glyph, with or without a picture on the page" in ref("baseline-v1")
+    assert "stored with a picture of the page" not in ref("baseline-v1") + ref("changelog")
