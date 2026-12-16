@@ -200,8 +200,9 @@ def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: s
     does not share a blind spot with the converter.
 
     Each page is (width, height, rotate, content stream). A content stream may
-    use the font ``/F`` (Helvetica) and the image ``/I`` (2 x 2 grey pixels,
-    drawn into the unit square). ``catalog`` is extra catalog entries, such as
+    use the font ``/F`` (Helvetica), the image ``/I`` (2 x 2 grey pixels,
+    drawn into the unit square) and the stencil ``/M`` (a 2 x 2 one-bit image
+    mask, as some scan compressors store a page). ``catalog`` is extra catalog entries, such as
     ``/PageLabels``; ``widget`` is one form-field dictionary, put on every page;
     ``page`` is extra entries for every page, such as ``/UserUnit 4``; ``annot`` is
     one annotation dictionary that is not a form field, put on every page.
@@ -219,11 +220,14 @@ def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: s
                             "/BitsPerComponent 8 /Filter /ASCIIHexDecode"),
         widget or annot or "null",
     ]
+    mask = 6 + 2 * len(pages)  # the stencil comes after the pages, so their numbers stay as they were
     for i, (width, height, rotate, content) in enumerate(pages):
         objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotate} "
-                       f"/Resources << /Font << /F 3 0 R >> /XObject << /I 4 0 R >> >> "
+                       f"/Resources << /Font << /F 3 0 R >> /XObject << /I 4 0 R /M {mask} 0 R >> >> "
                        f"/Contents {7 + 2 * i} 0 R{' /Annots [5 0 R]' if widget or annot else ''} {page} >>")
         objects.append(stream(content))
+    objects.append(stream("40C0>", "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ImageMask true "
+                                   "/BitsPerComponent 1 /Filter /ASCIIHexDecode"))
     out, offsets = "%PDF-1.7\n", []
     for n, body in enumerate(objects, start=1):
         offsets.append(len(out))
@@ -232,6 +236,90 @@ def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: s
             + "".join(f"{o:010} 00000 n \n" for o in offsets)
             + f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF\n")
     return out.encode("ascii")
+
+
+# --- pages whose text is stored with a picture of the page (raw_pdf, 600 x 800) --
+
+_CLAUSE = "The parties agree to the terms below and sign this page"
+
+
+def line(text: str, y: float, mode: int = 0, x: float = 20, size: float = 10) -> str:
+    """One line of text at x y (PDF units, from the bottom left); mode is the
+    text render mode: 0 fill, 2 fill and stroke, 3 invisible."""
+    return f"BT /F {size} Tf {mode} Tr {x} {y} Td ({text}) Tj ET "
+
+
+def clauses(count: int, mode: int = 0, top: float = 760, first: int = 0) -> str:
+    """``count`` lines of 58 characters, each with its own number, 14 apart going down."""
+    return "".join(line(f"{first + n:02d} {_CLAUSE}", top - 14 * n, mode) for n in range(count))
+
+
+def picture(x0: float, y0: float, x1: float, y1: float, stencil: bool = False) -> str:
+    """The grey image, or the one-bit stencil, drawn into that box."""
+    return f"q {x1 - x0} 0 0 {y1 - y0} {x0} {y0} cm /{'M' if stencil else 'I'} Do Q "
+
+
+def full_picture(strips: int = 1, stencil: bool = False) -> str:
+    """A picture over the whole 600 x 800 page, in ``strips`` bands, as some scanners store one."""
+    return "".join(picture(0, 800 * k / strips, 600, 800 * (k + 1) / strips, stencil) for k in range(strips))
+
+
+def under_picture_pdf(strips: int = 1, stencil: bool = False, extras: bool = False,
+                      rotate: int = 0, page: str = "") -> bytes:
+    """Ordinary text (five lines, 290 characters) drawn first, then a picture over
+    the whole page: how some scanners store their reading behind the scan.
+
+    ``extras`` adds what shifts a count by a glyph or two: a space placed on its
+    own after the picture, and a small glyph whose origin is the page's corner.
+    """
+    content = clauses(5) + (line("x", 0, x=0, size=4) if extras else "") + full_picture(strips, stencil)
+    if extras:
+        content += line(" ", 400, x=300)
+    return raw_pdf([(600, 800, rotate, content)], page=page)
+
+
+def stamped_under_picture_pdf() -> bytes:
+    """Three lines (174 glyphs) under a full-page picture, then a stamp of two
+    lines (116 glyphs) in fill-and-stroke on top: 60 % of the glyphs are under
+    the picture, but only 43 % of the trace's entries, since a fill-and-stroke
+    glyph comes twice."""
+    return raw_pdf([(600, 800, 0, clauses(3) + full_picture() + clauses(2, mode=2, top=300, first=50))])
+
+
+def part_scan_pdf() -> bytes:
+    """A page that is part text and part scan: three visible lines above, a
+    picture over the lower half with a scanner's invisible reading of it."""
+    content = clauses(3) + picture(0, 0, 600, 400) + clauses(3, mode=3, top=300, first=10)
+    return raw_pdf([(600, 800, 0, content)])
+
+
+def statement_pdf() -> bytes:
+    """A bank statement: a background picture over the page drawn first, then
+    six lines (348 characters) of the PDF's own text on top of it."""
+    return raw_pdf([(600, 800, 0, full_picture() + clauses(6))])
+
+
+def mostly_picture_pdf() -> bytes:
+    """A scan with one short line of the PDF's own on top: a page number."""
+    return raw_pdf([(600, 800, 0, full_picture() + line("Page 1 of 3", 30))])
+
+
+def spread_words_pdf() -> bytes:
+    """A scan with seven totals of its own spread over it, label left and
+    amount right: 125 characters of text, which the layout sort pads to 596."""
+    rows = "".join(line("Total 1234", 700 - 100 * i) + line("EUR 99", 700 - 100 * i, x=520) for i in range(7))
+    return raw_pdf([(600, 800, 0, full_picture() + rows)])
+
+
+def signing_placeholder_pdf() -> bytes:
+    """A signature page of real text that holds a signing tool's hidden placeholder."""
+    return raw_pdf([(600, 800, 0, clauses(5) + line("sig1_signer_placeholder", 200, mode=3))])
+
+
+def form_field(name: str, value: str, flags: int) -> str:
+    """A text form field; annotation flag 2 hides it, 4 prints it."""
+    return (f"<< /Type /Annot /Subtype /Widget /FT /Tx /F {flags} /Rect [20 200 200 230] "
+            f"/T ({name}) /V ({value}) /DA (/F 12 Tf 0 g) >>")
 
 
 def encrypted_pdf() -> bytes:

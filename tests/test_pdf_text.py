@@ -6,8 +6,9 @@ import sys
 import pymupdf
 import pytest
 
+import fixtures
 from fixtures import empty_pdf, encrypted_pdf, form_pdf, images_pdf, raw_pdf, scan_pdf, text_pdf
-from pdf_text import IMAGE_SHARE, INVISIBLE_SHARE, LOOK_SHARE, PdfError, _image_share, convert, render_page
+from pdf_text import FEW_CHARS, IMAGE_SHARE, LOOK_SHARE, UNDER_SHARE, PdfError, _image_share, convert, render_page
 from textcopy import parse, render
 
 
@@ -44,20 +45,30 @@ def test_scan_without_text_is_unreadable_and_worth_a_look():
     assert c.text_copy.header["text_status"] == "partial"
 
 
-def test_scan_with_a_scanners_text_layer_is_marked_scan():
+def test_a_scan_with_a_scanners_text_layer_keeps_none_of_it():
     c = convert(scan_pdf(pages=1, hidden_text="Aanslag 2025"), "th-1", "x.pdf", "2026-12-15", "0.1.0")
-    assert c.text_copy.pages[0].state == "scan" and "Aanslag 2025" in c.text_copy.pages[0].body and c.look_at == [1]
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
+    assert "Aanslag" not in render(c.text_copy)
+
+
+def test_convert_never_gives_scan():
+    # Only an agent that read the page from its image writes "scan" (set_page_text).
+    pdfs = [scan_pdf(pages=1, hidden_text="Aanslag 2025"), fixtures.under_picture_pdf(), fixtures.mostly_picture_pdf(),
+            fixtures.part_scan_pdf(), fixtures.statement_pdf(), images_pdf([(0, 0, 1, 1)])]
+    assert all("scan" not in _states(_convert(pdf)) for pdf in pdfs)
+    assert all(_convert(pdf).text_copy.header["text_status"] != "scan" for pdf in pdfs)
 
 
 @pytest.mark.parametrize("boxes, state", [
     ([(0, 0, 1, 0.4), (0, 0, 1, 0.4)], "text"),     # the same 40% twice is 40%, not 80%
     ([(0, -0.6, 1, 0.4)], "text"),                   # only the 40% on the page counts
-    ([(0, 0, 1, 0.3), (0, 0.25, 1, 0.55)], "scan"),   # overlapping: 55% together
-    ([(0, 0, 0.5, 1), (0.5, 0, 1, 0.2)], "scan"),    # side by side: 60%
+    ([(0, 0, 1, 0.3), (0, 0.25, 1, 0.55)], "unreadable"),   # overlapping: 55% together
+    ([(0, 0, 0.5, 1), (0.5, 0, 1, 0.2)], "unreadable"),    # side by side: 60%
 ])
 def test_image_share_is_the_union_on_the_page(boxes, state):
+    # Mostly an image with a dozen characters of its own: not read yet, and its own words are kept.
     c = convert(images_pdf(boxes), "th-1", "x.pdf", "2026-12-15", "0.1.0")
-    assert c.text_copy.pages[0].state == state and c.look_at == [1]   # 40% is worth a look too
+    assert _states(c) == [state] and c.text_copy.pages[0].body == "Aanslag 2025" and c.look_at == [1]  # 40% is worth a look too
 
 
 # --- the state comes from what the text is ------------------------------------
@@ -73,18 +84,18 @@ def _text(text, mode=0, y=100):
 
 
 @pytest.mark.parametrize("rotate", [0, 90, 180, 270])
-def test_a_rotated_scan_with_a_scanners_text_layer_is_a_scan(rotate):
+def test_a_rotated_scan_with_a_scanners_text_layer_keeps_none_of_it(rotate):
     # A narrow page (a receipt) that is one image, with the scanner's invisible reading of it.
     c = _convert(raw_pdf([(300, 800, rotate, _image(300, 800) + _text("OCR1", mode=3))]))
-    assert _states(c) == ["scan"] and c.look_at == [1] and c.text_copy.pages[0].body == "OCR1"
-    assert c.text_copy.header["text_status"] == "scan"
+    assert _states(c) == ["unreadable"] and c.look_at == [1] and c.text_copy.pages[0].body == ""
+    assert c.text_copy.header["text_status"] == "partial"
 
 
 @pytest.mark.parametrize("rotate", [0, 90, 180, 270])
 def test_the_image_share_does_not_depend_on_the_rotation(rotate):
-    # Visible text over a full-page image: only the image share can call it a scan.
+    # Visible text over a full-page image: only the image share makes it a page not read yet.
     c = _convert(raw_pdf([(300, 800, rotate, _image(300, 800) + _text("Stamped"))]))
-    assert _states(c) == ["scan"] and c.look_at == [1]
+    assert _states(c) == ["unreadable"] and c.look_at == [1] and c.text_copy.pages[0].body == "Stamped"
 
 
 @pytest.mark.parametrize("unit", [1, 4])
@@ -106,33 +117,29 @@ def test_one_picture_covers_one_share_however_the_page_is_turned_cropped_or_scal
 
 
 @pytest.mark.parametrize("rotate", [0, 180, 90])
-def test_a_scaled_large_format_scan_is_a_scan_at_every_rotation(rotate):
+def test_a_scaled_large_format_scan_is_not_read_yet_at_every_rotation(rotate):
     # A drawing: one raster over the whole page, a sheet number in real text, /UserUnit 4.
     c = _convert(raw_pdf([(1000, 125, rotate, _image(1000, 125) + _text("Sheet 01"))], page="/UserUnit 4"))
-    assert _states(c) == ["scan"] and c.look_at == [1]
+    assert _states(c) == ["unreadable"] and c.look_at == [1] and c.text_copy.pages[0].body == "Sheet 01"
 
 
-def test_invisible_text_on_a_page_with_no_image_is_a_scan_to_look_at():
+def test_invisible_text_on_a_page_with_no_image_is_refused():
     c = _convert(raw_pdf([(300, 400, 0, _text("ghost", mode=3))]))
-    assert _states(c) == ["scan"] and c.look_at == [1] and c.text_copy.header["text_status"] == "scan"
+    assert _states(c) == ["unreadable"] and c.look_at == [1] and c.text_copy.pages[0].body == ""
 
 
-@pytest.mark.parametrize("hidden, shown, state", [(95, 5, "scan"), (90, 10, "scan"), (85, 15, "text")])
-def test_nearly_all_of_the_text_has_to_be_invisible(hidden, shown, state):
-    assert INVISIBLE_SHARE == 0.9
+@pytest.mark.parametrize("hidden, shown", [(95, 5), (50, 50), (1, 99)])
+def test_any_hidden_glyph_refuses_the_whole_page(hidden, shown):
     page = _text("h" * hidden, mode=3, y=200) + _text("s" * shown, y=100)
     c = _convert(raw_pdf([(900, 400, 0, page)]))
-    assert _states(c) == [state] and c.look_at == ([1] if state == "scan" else [])
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
 
 
 @pytest.mark.parametrize("mode", [0, 1, 2], ids=["fill", "stroke", "fill-and-stroke"])
-@pytest.mark.parametrize("hidden, shown, state", [("Invoice 1234567890", "12", "scan"), ("Invoice 123456789", "123", "text")])
-def test_a_visible_glyph_counts_once_however_it_is_drawn(hidden, shown, state, mode):
-    # 18 of 20 characters invisible is a scan, 17 of 20 is not. Text drawn with
-    # fill and stroke comes twice in get_texttrace(); it is on the page once.
-    assert (len(hidden), len(shown)) in ((18, 2), (17, 3))
-    c = _convert(raw_pdf([(300, 800, 0, _text(hidden, mode=3) + _text(shown, mode=mode, y=150))]))
-    assert _states(c) == [state] and c.look_at == ([1] if state == "scan" else [])
+def test_a_glyph_drawn_with_fill_and_stroke_is_hidden_only_where_every_drawing_of_it_is(mode):
+    # The same text drawn once invisibly and once visibly at the same place is shown.
+    c = _convert(raw_pdf([(300, 800, 0, _text("Invoice 1234567890", mode=3) + _text("Invoice 1234567890", mode=mode))]))
+    assert _states(c) == ["text"] and "Invoice" in c.text_copy.pages[0].body
 
 
 def test_a_page_drawn_with_fill_and_stroke_is_text():
@@ -140,12 +147,115 @@ def test_a_page_drawn_with_fill_and_stroke_is_text():
     assert _states(c) == ["text"] and c.look_at == []
 
 
-def test_one_invisible_word_on_a_page_of_real_text_changes_nothing():
+def test_a_signing_tools_hidden_placeholder_refuses_a_page_of_real_text():
+    c = _convert(fixtures.signing_placeholder_pdf())
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
     doc = pymupdf.open(); page = doc.new_page()
     page.insert_text((72, 100), "The parties agree as follows, and so on for a full line of text.")
     page.insert_text((72, 400), "DRAFT", render_mode=3)
     c = _convert(doc.tobytes())
-    assert _states(c) == ["text"] and c.look_at == []
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+
+
+def test_a_page_that_is_part_text_and_part_scan_with_a_hidden_layer_is_refused():
+    c = _convert(fixtures.part_scan_pdf())
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
+
+
+# --- text under a picture drawn after it --------------------------------------
+
+def _glyphs(pdf):
+    """(distinct glyphs, entries in the trace) of the first page."""
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        trace = doc[0].get_texttrace()
+    return len({(g, o) for s in trace for _, g, o, _ in s["chars"]}), sum(len(s["chars"]) for s in trace)
+
+
+@pytest.mark.parametrize("pdf", [
+    fixtures.under_picture_pdf(),
+    fixtures.under_picture_pdf(strips=8),
+    fixtures.under_picture_pdf(stencil=True),
+    fixtures.under_picture_pdf(strips=8, stencil=True),
+    fixtures.under_picture_pdf(extras=True),
+], ids=["one-picture", "eight-strips", "stencil", "stencil-strips", "space-and-corner-glyph"])
+def test_text_drawn_first_under_a_full_page_picture_is_refused(pdf):
+    c = _convert(pdf)
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "" and c.look_at == [1]
+    assert len(parse(render(c.text_copy)).pages[0].body) == 0
+
+
+def test_the_picture_drawn_is_logged_as_the_kind_the_test_means():
+    kinds = lambda pdf: {kind for kind, _ in pymupdf.open(stream=pdf, filetype="pdf")[0].get_bboxlog()}
+    assert "fill-imgmask" in kinds(fixtures.under_picture_pdf(stencil=True))
+    assert "fill-image" not in kinds(fixtures.under_picture_pdf(stencil=True))
+    assert "fill-image" in kinds(fixtures.under_picture_pdf())
+
+
+def test_a_stamp_in_fill_and_stroke_counts_each_glyph_once():
+    # 174 of 290 glyphs are under the picture (60 %); counted by trace entry it would be 174 of 406 (43 %).
+    pdf = fixtures.stamped_under_picture_pdf()
+    assert _glyphs(pdf) == (290, 406) and 174 / 290 >= UNDER_SHARE > 174 / 406
+    c = _convert(pdf)
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+
+
+@pytest.mark.parametrize("under, state", [(3, "unreadable"), (2, "text")])
+def test_half_of_the_glyphs_under_a_later_picture_refuses_the_page(under, state):
+    # Lines of 58 glyphs: 3 of 6 under the picture is half, 2 of 6 is a third.
+    # The picture covers the lower part of the page only, so the image share stays under half.
+    content = fixtures.clauses(6 - under, top=760) + fixtures.clauses(under, top=200, first=20) + fixtures.picture(0, 0, 600, 240)
+    c = _convert(raw_pdf([(600, 800, 0, content)]))
+    assert _states(c) == [state] and (c.text_copy.pages[0].body == "") is (state == "unreadable")
+
+
+def test_text_drawn_after_a_picture_is_not_under_it():
+    # The same lines, the picture first: nothing is under a later picture.
+    content = fixtures.picture(0, 0, 600, 240) + fixtures.clauses(3, top=760) + fixtures.clauses(3, top=200, first=20)
+    c = _convert(raw_pdf([(600, 800, 0, content)]))
+    assert _states(c) == ["text"] and "20 The parties" in c.text_copy.pages[0].body
+
+
+@pytest.mark.parametrize("unit", [1, 4])
+@pytest.mark.parametrize("crop", [False, True])
+@pytest.mark.parametrize("rotate", [0, 90, 180, 270])
+def test_under_a_picture_is_measured_in_one_frame_however_the_page_is_turned_cropped_or_scaled(rotate, crop, unit):
+    # The trace and the drawing log both give positions in the unrotated page,
+    # shifted by the CropBox: a picture over the lower part refuses its lines and only those.
+    entries = f"/UserUnit {unit} " + ("/CropBox [40 30 580 790]" if crop else "")
+    covered = fixtures.clauses(3, top=760) + fixtures.clauses(3, top=200, first=20) + fixtures.picture(0, 0, 600, 240)
+    beside = fixtures.clauses(4, top=760) + fixtures.clauses(2, top=200, first=20) + fixtures.picture(0, 0, 600, 240)
+    assert _states(_convert(raw_pdf([(600, 800, rotate, covered)], page=entries))) == ["unreadable"]
+    assert _states(_convert(raw_pdf([(600, 800, rotate, beside)], page=entries))) == ["text"]
+    whole = _convert(fixtures.under_picture_pdf(rotate=rotate, page=entries))
+    assert _states(whole) == ["unreadable"] and whole.text_copy.pages[0].body == ""
+
+
+# --- a page that is mostly an image -------------------------------------------
+
+def test_a_statement_on_a_background_picture_stays_text():
+    c = _convert(fixtures.statement_pdf())
+    body = c.text_copy.pages[0].body
+    assert _states(c) == ["text"] and len(body) >= FEW_CHARS and body.startswith("00 The parties") and c.look_at == [1]
+
+
+def test_a_mostly_image_page_with_one_short_line_is_not_read_yet_and_keeps_its_line():
+    c = _convert(fixtures.mostly_picture_pdf())
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == "Page 1 of 3" and c.look_at == [1]
+
+
+@pytest.mark.parametrize("lines, state", [(3, "unreadable"), (4, "text")])
+def test_two_hundred_characters_on_a_mostly_image_page_make_it_text(lines, state):
+    # Three lines of 58 characters are 176 with their line breaks; four are 235.
+    assert FEW_CHARS == 200
+    c = _convert(raw_pdf([(600, 800, 0, fixtures.full_picture() + fixtures.clauses(lines))]))
+    assert _states(c) == [state] and c.text_copy.pages[0].body.startswith("00 The parties")
+
+
+def test_the_characters_are_counted_without_the_spaces_the_layout_adds():
+    # The body keeps the layout (596 characters); what the page holds is 125.
+    c = _convert(fixtures.spread_words_pdf())
+    body = c.text_copy.pages[0].body
+    assert _states(c) == ["unreadable"] and len(body) > FEW_CHARS and body.startswith("Total 1234   ")
 
 
 def test_an_empty_page_is_unreadable():
@@ -342,6 +452,18 @@ def test_a_text_field_that_says_off_is_listed(build):
     assert "- Power: Off" in c.text_copy.pages[0].body and c.look_at == [1]
 
 
+@pytest.mark.parametrize("flags, listed", [(2, False), (6, False), (4, True), (0, True)],
+                         ids=["hidden", "hidden-and-printed", "printed", "no-flags"])
+def test_a_form_field_the_pdf_marks_hidden_is_left_out_of_form_fields(flags, listed):
+    # A signing tool's field that nobody sees on the page: its value is no part of what the page shows.
+    pdf = raw_pdf([(300, 400, 0, _text("Signature"))], widget=fixtures.form_field("SignHere", "placeholder", flags))
+    c = _convert(pdf)
+    assert _states(c) == ["text"] and c.look_at == [1]
+    body = c.text_copy.pages[0].body
+    assert ("Form fields:\n- SignHere: placeholder" in body) is listed
+    assert listed or body == "Signature"      # a hidden field is not drawn either: nothing of it is on the page
+
+
 def test_a_hand_written_box_that_is_off_is_left_out():
     c = _convert(raw_pdf([(300, 400, 0, _text("Switch"))], widget=_FIELD.format(kind="Btn", value="Off")))
     assert "Form fields:" not in c.text_copy.pages[0].body and c.look_at == [1]
@@ -414,6 +536,117 @@ def test_render_errors():
     assert e.value.code == "not_a_pdf"
     with pytest.raises(PdfError) as e: render_page(encrypted_pdf(), 1)
     assert e.value.code == "needs_password"
+
+
+# --- a text page keeps the body v0.1.0 gave it ---------------------------------
+# Every fixture page that is `text` in v0.1.0 and in 0.1.1. The bodies in
+# _V010_BODIES were made by v0.1.0's convert (tag v0.1.0, server/pdf_text.py)
+# from these same PDFs, and are kept here as they came out.
+
+def _strip(rotate=0, crop=False, unit=1):
+    off = 50 if crop else 0
+    width, height = 1000 - 2 * off, 400 - 2 * off
+    content = (f"q {width} 0 0 {0.3 * height} {off} {off} cm /I Do Q "
+               f"BT /F 12 Tf {off + 20} {off + height - 40} Td (Sheet 01) Tj ET")
+    entries = f"/UserUnit {unit} " + (f"/CropBox [{off} {off} {1000 - off} {400 - off}]" if crop else "")
+    return raw_pdf([(1000, 400, rotate, content)], page=entries)
+
+
+def _broken_xref():
+    pdf = raw_pdf([(300, 400, 0, _text("one")), (300, 400, 0, _text("two"))])
+    at = pdf.rindex(b"startxref\n") + len(b"startxref\n")
+    return pdf[:at] + b"7" + pdf[at:]
+
+
+_PINNED = {
+    "two-pages": lambda: text_pdf(["First page", "Second page"]),
+    "image-40-twice": lambda: images_pdf([(0, 0, 1, 0.4), (0, 0, 1, 0.4)]),
+    "image-past-edge": lambda: images_pdf([(0, -0.6, 1, 0.4)]),
+    "image-30": lambda: images_pdf([(0, 0, 1, 0.3)]),
+    "image-12": lambda: images_pdf([(0, 0, 1, 0.12)]),
+    "image-8": lambda: images_pdf([(0, 0, 1, 0.08)]),
+    "strip": lambda: _strip(),
+    "strip-90-crop-unit4": lambda: _strip(90, True, 4),
+    "strip-270-crop": lambda: _strip(270, True),
+    "turned-180": lambda: raw_pdf([(600, 800, 180, _lines("-1 0 0 -1", 580, 100, 0, 20))]),
+    "turned-90": lambda: raw_pdf([(600, 800, 90, _lines("0 1 -1 0", 100, 20, 20, 0))]),
+    "turned-270": lambda: raw_pdf([(600, 800, 270, _lines("0 -1 1 0", 500, 780, -20, 0))]),
+    "only-turned": lambda: raw_pdf([(600, 800, 90, _lines("1 0 0 1", 20, 700, 0, -20))]),
+    "by-position": lambda: raw_pdf([(600, 800, 0, "".join(_text(t, y=y) for t, y in zip(_LINES[::-1], (660, 680, 700))))]),
+    "printed-form": lambda: raw_pdf([(600, 800, 0, _PRINTED_FORM)]),
+    "pen-cross": lambda: raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=_pen_cross(20)),
+    "highlight": lambda: raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=_HIGHLIGHT),
+    "note": lambda: raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=_NOTE),
+    "link": lambda: raw_pdf([(600, 800, 0, _PRINTED_FORM)], annot=_LINK),
+    "damaged": _damaged_then_sound,
+    "broken-xref": _broken_xref,
+    "fill-and-stroke": lambda: raw_pdf([(300, 800, 0, _text("Invoice 1234567890", mode=2))]),
+    "form-name": lambda: form_pdf({"naam": "Test Holding B.V."}),
+    "form-empty": lambda: form_pdf({"naam": ""}),
+    "form-ticked": lambda: form_pdf({"akkoord": True}),
+    "form-not-ticked": lambda: form_pdf({"akkoord": False}),
+    "form-off": lambda: form_pdf({"Power": "Off"}),
+    "list-box": lambda: raw_pdf([(300, 400, 0, _text("Approved suppliers"))], widget=_LIST_BOX.format(chosen="(One)(Three)", at="0 2")),
+    "text-field-off": lambda: raw_pdf([(300, 400, 0, _text("Switch"))], widget=_FIELD.format(kind="Tx", value="Off")),
+    "box-off": lambda: raw_pdf([(300, 400, 0, _text("Switch"))], widget=_FIELD.format(kind="Btn", value="Off")),
+    "printed-field": lambda: raw_pdf([(300, 400, 0, _text("Signature"))], widget=fixtures.form_field("SignHere", "placeholder", 4)),
+    "picture-then-text": lambda: raw_pdf([(300, 400, 0, "q 300 0 0 120 0 0 cm /I Do Q BT /F 12 Tf 20 300 Td (Total 900) Tj ET")]),
+    "a-third-under": lambda: raw_pdf([(600, 800, 0, fixtures.clauses(4) + fixtures.clauses(2, top=200, first=20)
+                                       + fixtures.picture(0, 0, 600, 240))]),
+    "picture-first": lambda: raw_pdf([(600, 800, 0, fixtures.picture(0, 0, 600, 240) + fixtures.clauses(3)
+                                       + fixtures.clauses(3, top=200, first=20))]),
+    "insert-text": lambda: text_pdf([f"Page {n}" for n in range(1, 6)]),
+}
+
+_V010_BODIES = {
+    'two-pages': ['First page', 'Second page'],
+    'image-40-twice': ['Aanslag 2025'],
+    'image-past-edge': ['Aanslag 2025'],
+    'image-30': ['Aanslag 2025'],
+    'image-12': ['Aanslag 2025'],
+    'image-8': ['Aanslag 2025'],
+    'strip': ['Sheet 01'],
+    'strip-90-crop-unit4': ['Sheet 01'],
+    'strip-270-crop': ['Sheet 01'],
+    'turned-180': ['Alice owes Bob\nthe sum of 100 euro\npayable in June'],
+    'turned-90': ['Alice owes Bob\nthe sum of 100 euro\npayable in June'],
+    'turned-270': ['Alice owes Bob\nthe sum of 100 euro\npayable in June'],
+    'only-turned': ['Alice owes Bob\nthe sum of 100 euro\npayable in June'],
+    'by-position': ['Alice owes Bob\nthe sum of 100 euro\npayable in June'],
+    'printed-form': ['Renew the lease?\n\n\n      Yes          No'],
+    'pen-cross': ['Renew the lease?\n\n\n      Yes          No'],
+    'highlight': ['Renew the lease?\n\n\n      Yes          No'],
+    'note': ['Renew the lease?\n\n\n      Yes          No\n\n                               agreed, JB'],
+    'link': ['Renew the lease?\n\n\n      Yes          No'],
+    'damaged': ['kept', 'sound'],
+    'broken-xref': ['one', 'two'],
+    'fill-and-stroke': ['Invoice 1234567890'],
+    'form-name': ['Aangifte\n\n           Test Holding B.V.\n\nForm fields:\n- naam: Test Holding B.V.'],
+    'form-empty': ['Aangifte'],
+    'form-ticked': ['Aangifte\n\n       3\n\nForm fields:\n- akkoord: Yes'],
+    'form-not-ticked': ['Aangifte'],
+    'form-off': ['Aangifte\n\n            Off\n\nForm fields:\n- Power: Off'],
+    'list-box': ['One\nTwo\nThree\n\n\n\n\n\nApproved suppliers'],
+    'text-field-off': ['Off\n\n\n\n\n\nSwitch\n\nForm fields:\n- Power: Off'],
+    'box-off': ['Switch'],
+    'printed-field': ['placeholder\n\n\n\n\n\nSignature\n\nForm fields:\n- SignHere: placeholder'],
+    'picture-then-text': ['Total 900'],
+    'a-third-under': ['00 The parties agree to the terms below and sign this page\n01 The parties agree to the terms below and sign this page\n02 The parties agree to the terms below and sign this page\n03 The parties agree to the terms below and sign this page\n\n\n\n\n\n20 The parties agree to the terms below and sign this page\n21 The parties agree to the terms below and sign this page'],
+    'picture-first': ['00 The parties agree to the terms below and sign this page\n01 The parties agree to the terms below and sign this page\n02 The parties agree to the terms below and sign this page\n\n\n\n\n\n20 The parties agree to the terms below and sign this page\n21 The parties agree to the terms below and sign this page\n22 The parties agree to the terms below and sign this page'],
+    'insert-text': ['Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5'],
+}
+
+
+def test_every_page_that_is_text_in_both_versions_keeps_the_body_v010_gave_it():
+    compared = 0
+    for name, build in _PINNED.items():
+        pages = _convert(build()).text_copy.pages
+        assert len(pages) == len(_V010_BODIES[name]), name
+        for page, old in zip(pages, _V010_BODIES[name]):
+            assert page.state == "text", name
+            assert page.body == old, name
+            compared += 1
+    assert compared == sum(len(bodies) for bodies in _V010_BODIES.values()) >= 40
 
 
 _QUIET_CHECK = """

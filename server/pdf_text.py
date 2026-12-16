@@ -4,16 +4,26 @@
 at as images; ``render_page`` draws one page as a PNG. Both take bytes and
 return values: no file or handoff I/O here.
 
-The state of a page, decided in ``_state`` and nowhere else:
+The state of a page, decided in ``_state`` and nowhere else, in this order:
 
 * no text: ``unreadable``;
-* text that is invisible (how a scanner writes its own reading of the image),
-  or a page that is mostly an image: ``scan``;
-* otherwise ``text``.
+* any glyph drawn invisibly (how a scanner writes its own reading of the
+  image, or a signing tool its placeholder): ``unreadable``, and none of the
+  page's text is kept;
+* at least half of its glyphs under an image drawn after them (how some
+  scanners store their reading behind the scan): ``unreadable``, none kept;
+* images over at least half the page and fewer than 200 characters of text
+  (a scan under a stamp line or a page number): ``unreadable``, its text kept;
+* otherwise ``text``, the PDF's text as it stands.
 
-``look_at`` is a wider hint than the state: every ``unreadable`` and ``scan``
-page, and also a ``text`` page that carries a sizeable image, a form field or
-an annotation (a pen mark, a highlight, a note), that is rotated, or that MuPDF
+``convert`` never gives ``scan``: that state means an agent read the page from
+its image, and only ``set_page_text`` writes it. Code cannot tell what a page
+shows; it refuses the PDF's text only where one of those two facts says the
+text is a machine's reading stored with a picture.
+
+``look_at`` is a wider hint than the state: every ``unreadable`` page, and
+also a ``text`` page that carries a sizeable image, a form field or an
+annotation (a pen mark, a highlight, a note), that is rotated, or that MuPDF
 could not read cleanly. None of these changes the page's state.
 
 The text of a page is sorted by position only when the page is not rotated:
@@ -36,12 +46,17 @@ pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
 
 IMAGE_SHARE = 0.5  # a page whose images cover at least this share is "mostly an image"
-# A page with at least this share of its characters in PDF text render mode 3
-# (invisible) is a scanner's text layer. Not 1.0: a scan may carry a visible
-# stamp or page number; a hidden watermark on a page of real text stays far below.
-INVISIBLE_SHARE = 0.9
+# A mostly-image page with less text than this is a scan under a few words of
+# its own. Counted in the text as the PDF gives it, without the spaces and
+# blank lines the layout sort adds between words far apart.
+FEW_CHARS = 200
+# A page with at least this share of its glyphs under an image drawn after
+# them holds a scanner's reading behind the scan. On the archives measured the
+# share is two-peaked: all or nothing on scans, under a half on every text page.
+UNDER_SHARE = 0.5
 LOOK_SHARE = 0.1  # images over more than this share make a text page worth a look; a logo stays under
 _INVISIBLE = 3  # the "type" of a get_texttrace() span drawn in render mode 3
+_IMAGE_STEPS = ("fill-image", "fill-imgmask")  # get_bboxlog() steps that draw a picture; the second is a one-bit stencil
 DPI = 150
 MAX_SIDE = 2000  # pixels
 
@@ -109,18 +124,36 @@ def _covered_share(rects: list[pymupdf.Rect], page: pymupdf.Rect) -> float:
     return area / page.get_area()
 
 
-def _invisible_share(page: pymupdf.Page) -> float:
-    """Share of the page's glyphs that are invisible (render mode 3).
+def _glyphs(page: pymupdf.Page) -> tuple[int, int, int]:
+    """(glyphs, hidden, under): how many glyphs the page draws, how many of them
+    only invisibly, and how many of the visible ones lie under a later picture.
 
     A glyph is counted once, by what it is and where it stands: text drawn with
-    fill and stroke comes twice in the trace.
+    fill and stroke comes twice in the trace. It is hidden when every span that
+    draws it is invisible, and under when its origin lies inside the box of a
+    picture whose step comes after every span that draws it. The trace's
+    ``seqno`` and the position in ``get_bboxlog()`` count the same drawing
+    steps, and both give positions in the same frame (the page before any
+    rotation, shifted by its CropBox).
     """
-    hidden, shown = set(), set()
+    seen: dict[tuple, tuple[bool, int]] = {}  # (glyph, origin) -> (hidden so far, last step that draws it)
     for span in page.get_texttrace():
-        glyphs = hidden if span["type"] == _INVISIBLE else shown
-        glyphs.update((glyph, origin) for _, glyph, origin, _ in span["chars"])
-    total = len(hidden) + len(shown)
-    return len(hidden) / total if total else 0.0
+        invisible = span["type"] == _INVISIBLE
+        for _, glyph, origin, _ in span["chars"]:
+            hidden, last = seen.get((glyph, origin), (True, -1))
+            seen[(glyph, origin)] = (hidden and invisible, max(last, span["seqno"]))
+    if not seen:
+        return 0, 0, 0
+    pictures = [(step, pymupdf.Rect(box)) for step, (kind, box) in enumerate(page.get_bboxlog())
+                if kind in _IMAGE_STEPS]
+
+    def under(origin, last) -> bool:
+        x, y = origin
+        return any(step > last and box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1 for step, box in pictures)
+
+    hidden = sum(1 for h, _ in seen.values() if h)
+    covered = sum(1 for (_, origin), (h, last) in seen.items() if not h and under(origin, last))
+    return len(seen), hidden, covered
 
 
 def _image_share(page: pymupdf.Page) -> float:
@@ -134,12 +167,22 @@ def _image_share(page: pymupdf.Page) -> float:
     return _covered_share(boxes, pymupdf.Rect(0, 0, *size))
 
 
-def _state(text: str, invisible_share: float, image_share: float) -> str:
+def _state(page: pymupdf.Page, text: str, image_share: float) -> tuple[str, bool]:
+    """The page's state, and whether it keeps the PDF's text (the table in this module's docstring)."""
     if not text:
-        return "unreadable"
-    if invisible_share >= INVISIBLE_SHARE or image_share >= IMAGE_SHARE:
-        return "scan"
-    return "text"
+        return "unreadable", True
+    count, hidden, under = _glyphs(page)
+    if hidden or (count and under / count >= UNDER_SHARE):
+        return "unreadable", False
+    if image_share >= IMAGE_SHARE and len(page.get_text().strip()) < FEW_CHARS:
+        return "unreadable", True
+    return "text", True
+
+
+def _hidden(doc: pymupdf.Document, widget) -> bool:
+    """The form field's annotation carries the Hidden flag: the page does not show it."""
+    kind, value = doc.xref_get_key(widget.xref, "F")
+    return kind == "int" and bool(int(value) & pymupdf.PDF_ANNOT_IS_HIDDEN)
 
 
 def _form_text(widgets: list) -> str:
@@ -169,8 +212,9 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
             # MuPDF's own words about reading the page; never shown, only counted.
             # Read before the trace below, which can warn about a sound page's fonts.
             complaints = pymupdf.TOOLS.mupdf_warnings()
-            state = _state(text, _invisible_share(page), image_share)
-            body = "\n\n".join(part for part in (text, _form_text(widgets)) if part)
+            state, keeps = _state(page, text, image_share)
+            fields = _form_text([w for w in widgets if not _hidden(doc, w)])
+            body = "\n\n".join(part for part in (text, fields) if part) if keeps else ""
             if state != "text" or image_share > LOOK_SHARE or widgets or marked or turned or complaints:
                 look_at.append(number)
             pages.append(Page(number, state, body))  # no printed page label in v1: the page number is the citation
