@@ -509,7 +509,8 @@ def test_the_upgrade_leaves_legacy_dumps_alone_and_applies_the_restricted_rule_t
 def test_the_re_read_corrects_the_text_copy_and_the_names_too():
     rule = next(line for line in ref("baseline-v1").splitlines() if line.startswith("9. **A filing ends with a re-read.**"))
     for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the text entry's `text_status` as the last `set_page_text` returned it",
-                  "A corrected `date` changes the names that carry it", "lock it again"):
+                  "A corrected `date` changes everything the filing took from it", "lock it again",
+                  "the original moves to that year's folder (`update_file` with `parentId`, in the same unlocking) and its row to that year's table"):
         assert words in rule, words
     step = next(line for line in read("SKILL.md").splitlines() if line.startswith("5. **Tell the operator"))
     assert "on the stored card and in the stored text copy" in step and "rule 9" in step
