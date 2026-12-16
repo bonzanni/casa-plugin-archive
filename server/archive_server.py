@@ -214,9 +214,12 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
     - text_status: "text-layer" (every page has text from the PDF itself), "scan"
       (some page is marked as read from an image) or "partial" (some page has no
       text yet and is marked unreadable).
-    - look_at: page numbers worth looking at with page_image: pages with no text,
-      pages that are mostly an image (a scan, even one with a hidden text layer),
-      and pages with filled form fields. A hint, not a verdict.
+    - look_at: page numbers worth looking at with page_image: pages with no
+      text; scans (a page that is mostly an image, or whose text is a scanner's
+      invisible layer), which are marked "scan"; and pages still marked as text
+      that carry a sizeable image (it may hold words the text lacks) or filled
+      form fields, or that the PDF library could not read cleanly. A hint, not
+      a verdict.
 
     It does not read scanned pages: it has no OCR. For each page in look_at, look
     at it with page_image and write what you read with set_page_text. It never

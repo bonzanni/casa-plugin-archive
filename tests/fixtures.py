@@ -163,29 +163,38 @@ def scan_pdf(pages: int, hidden_text: str | None = None) -> bytes:
     return _doc_bytes(doc)
 
 
-def images_pdf(boxes: list[tuple[float, float, float, float]]) -> bytes:
+def images_pdf(boxes: list[tuple[float, float, float, float]], rotate: int = 0,
+               crop: bool = False) -> bytes:
     """One page with a line of visible text and one image per box.
 
     Boxes are fractions of the page (x0, y0, x1, y1) and may reach past its edge.
+    ``rotate`` turns the finished page (its /Rotate entry). With ``crop`` the
+    visible page starts 50 pt in from the corner of a larger sheet.
     """
     doc = pymupdf.open()
-    page = doc.new_page(width=_W, height=_H)
+    off = 50 if crop else 0
+    page = doc.new_page(width=_W + 2 * off, height=_H + 2 * off)
     pix = _grey_pixmap()
     for x0, y0, x1, y1 in boxes:
-        page.insert_image(pymupdf.Rect(x0 * _W, y0 * _H, x1 * _W, y1 * _H), pixmap=pix,
-                          keep_proportion=False)
-    page.insert_text((72, _H * 0.7), "Aanslag 2025")
+        page.insert_image(pymupdf.Rect(off + x0 * _W, off + y0 * _H, off + x1 * _W, off + y1 * _H),
+                          pixmap=pix, keep_proportion=False)
+    page.insert_text((off + 72, off + _H * 0.7), "Aanslag 2025")
+    if crop:
+        page.set_cropbox(pymupdf.Rect(off, off, off + _W, off + _H))
+    page.set_rotation(rotate)
     return _doc_bytes(doc)
 
 
-def form_pdf(values: dict[str, str]) -> bytes:
-    """One page with a label and one text field per item, filled with its value."""
+def form_pdf(values: dict[str, str | bool]) -> bytes:
+    """One page with a label and one field per item, filled with its value:
+    a text field for a string, a check box for True (ticked) or False."""
     doc = pymupdf.open()
     page = doc.new_page(width=_W, height=_H)
     page.insert_text((72, 72), "Aangifte")
     for i, (name, value) in enumerate(values.items()):
         widget = pymupdf.Widget()
-        widget.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        widget.field_type = (pymupdf.PDF_WIDGET_TYPE_CHECKBOX if isinstance(value, bool)
+                             else pymupdf.PDF_WIDGET_TYPE_TEXT)
         widget.field_name = name
         widget.field_value = value
         widget.rect = pymupdf.Rect(200, 100 + 40 * i, 450, 125 + 40 * i)
@@ -225,6 +234,43 @@ def odd_labelled_pdf() -> bytes:
             nums.append(f"{n}<</P<{prefixes[n].encode().hex()}>>>")
     doc.xref_set_key(doc.pdf_catalog(), "PageLabels", f"<</Nums[{' '.join(nums)}]>>")
     return _doc_bytes(doc)
+
+
+def raw_pdf(pages: list[tuple[int, int, int, str]], catalog: str = "", widget: str = "") -> bytes:
+    """A PDF written by hand, object by object: no PyMuPDF call builds it, so it
+    does not share a blind spot with the converter.
+
+    Each page is (width, height, rotate, content stream). A content stream may
+    use the font ``/F`` (Helvetica) and the image ``/I`` (2 x 2 grey pixels,
+    drawn into the unit square). ``catalog`` is extra catalog entries, such as
+    ``/PageLabels``; ``widget`` is one form-field dictionary, put on every page.
+    """
+    def stream(data: str, entries: str = "") -> str:
+        return f"<< {entries} /Length {len(data)} >>\nstream\n{data}\nendstream"
+
+    form = " /AcroForm << /Fields [5 0 R] /DA (/F 12 Tf 0 g) /DR << /Font << /F 3 0 R >> >> >>" if widget else ""
+    kids = " ".join(f"{6 + 2 * i} 0 R" for i in range(len(pages)))
+    objects = [
+        f"<< /Type /Catalog /Pages 2 0 R {catalog}{form} >>",
+        f"<< /Type /Pages /Count {len(pages)} /Kids [{kids}] >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        stream("00FF00FF>", "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray "
+                            "/BitsPerComponent 8 /Filter /ASCIIHexDecode"),
+        widget or "null",
+    ]
+    for i, (width, height, rotate, content) in enumerate(pages):
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotate} "
+                       f"/Resources << /Font << /F 3 0 R >> /XObject << /I 4 0 R >> >> "
+                       f"/Contents {7 + 2 * i} 0 R{' /Annots [5 0 R]' if widget else ''} >>")
+        objects.append(stream(content))
+    out, offsets = "%PDF-1.7\n", []
+    for n, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n"
+    out += (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n"
+            + "".join(f"{o:010} 00000 n \n" for o in offsets)
+            + f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF\n")
+    return out.encode("ascii")
 
 
 def encrypted_pdf() -> bytes:

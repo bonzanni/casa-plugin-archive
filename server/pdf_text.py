@@ -3,6 +3,17 @@
 ``convert`` turns a PDF into a ``TextCopy`` and lists the pages worth looking
 at as images; ``render_page`` draws one page as a PNG. Both take bytes and
 return values: no file or handoff I/O here.
+
+The state of a page, decided in ``_state`` and nowhere else:
+
+* no text: ``unreadable``;
+* text that is invisible (how a scanner writes its own reading of the image),
+  or a page that is mostly an image: ``scan``;
+* otherwise ``text``.
+
+``look_at`` is a wider hint than the state: every ``unreadable`` and ``scan``
+page, and also a ``text`` page that carries a sizeable image or filled form
+fields, or that MuPDF could not read cleanly.
 """
 
 from __future__ import annotations
@@ -20,12 +31,19 @@ pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
 
 IMAGE_SHARE = 0.5  # a page whose images cover at least this share is "mostly an image"
+# A page with at least this share of its characters in PDF text render mode 3
+# (invisible) is a scanner's text layer. Not 1.0: a scan may carry a visible
+# stamp or page number; a hidden watermark on a page of real text stays far below.
+INVISIBLE_SHARE = 0.9
+LOOK_SHARE = 0.1  # images over more than this share make a text page worth a look; a logo stays under
+_INVISIBLE = 3  # the "type" of a get_texttrace() span drawn in render mode 3
 DPI = 150
 MAX_SIDE = 2000  # pixels
 
-# Form-field values that mean "not filled in" (an unticked box reads "Off").
-_EMPTY_VALUES = (None, "", False, "Off")
-_UNWRITABLE_IN_LABEL = ("|", "\\", "]")
+# Form-field values that mean "not filled in". A box that is not ticked reads
+# "Off"; in a text field "Off" is something a person typed.
+_EMPTY_VALUES = (None, "", False)
+_BOXES = (pymupdf.PDF_WIDGET_TYPE_CHECKBOX, pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON)
 
 
 class PdfError(Exception):
@@ -86,17 +104,58 @@ def _covered_share(rects: list[pymupdf.Rect], page: pymupdf.Rect) -> float:
     return area / page.get_area()
 
 
-def _printed(page: pymupdf.Page) -> str | None:
-    """The printed page label, or None when it is absent, redundant or unwritable.
+def _invisible_share(page: pymupdf.Page) -> float:
+    """Share of the page's drawn characters that are invisible (render mode 3)."""
+    hidden = total = 0
+    for span in page.get_texttrace():
+        total += len(span["chars"])
+        if span["type"] == _INVISIBLE:
+            hidden += len(span["chars"])
+    return hidden / total if total else 0.0
 
-    A label is a convenience; the page number is the citation. PyMuPDF returns
-    labels in PDF string syntax, so one with special characters arrives with
-    backslashes, and is dropped like any other that cannot go in a marker.
+
+def _image_share(page: pymupdf.Page) -> float:
+    """Share of the page its images cover, the same at every rotation.
+
+    ``get_image_info`` gives boxes in the page's unrotated coordinates and
+    ``page.rect`` is the rotated page, so the page is turned back first.
     """
-    label = page.get_label().strip()
-    if not label or label == str(page.number + 1):
+    boxes = [info["bbox"] for info in page.get_image_info()]
+    return _covered_share(boxes, page.rect * page.derotation_matrix)
+
+
+def _state(text: str, invisible_share: float, image_share: float) -> str:
+    if not text:
+        return "unreadable"
+    if invisible_share >= INVISIBLE_SHARE or image_share >= IMAGE_SHARE:
+        return "scan"
+    return "text"
+
+
+def _label_rules(doc: pymupdf.Document) -> list[tuple[int, str]]:
+    """The PDF's page-label rules as (first page index, rule as MuPDF prints it).
+
+    The unparsed rules, on purpose: ``doc.get_page_labels()`` splits a rule on
+    "/", so it reads the prefix "(A/B-)" as "A" and "(/x-)" as none at all.
+    """
+    return sorted(doc._get_page_labels())
+
+
+def _printed(page: pymupdf.Page, rules: list[tuple[int, str]]) -> str | None:
+    """The printed page label, or None unless it can be trusted.
+
+    A label is a convenience; the page number is the citation. PyMuPDF
+    mis-decodes label prefixes, so a label is kept only when the rule for its
+    page has no prefix entry (plain decimal, roman or letter numbering) and the
+    label is ASCII letters and digits, which no marker and no Google Docs
+    escape can change. (A rule that names its "/Type /PageLabel" is dropped as
+    well: PyMuPDF reads that as a prefix.)
+    """
+    rule = next((text for first, text in reversed(rules) if first <= page.number), None)
+    if rule is None or "/P" in rule:
         return None
-    if any(c in label for c in _UNWRITABLE_IN_LABEL) or len(label.splitlines()) != 1:
+    label = page.get_label()
+    if not (label.isascii() and label.isalnum()) or label == str(page.number + 1):
         return None
     return label
 
@@ -104,8 +163,10 @@ def _printed(page: pymupdf.Page) -> str | None:
 def _form_fields(page: pymupdf.Page) -> list[str]:
     lines = []
     for widget in page.widgets():
-        if widget.field_value not in _EMPTY_VALUES:
-            lines.append(f"- {widget.field_name}: {widget.field_value}")
+        value = widget.field_value
+        if value in _EMPTY_VALUES or (value == "Off" and widget.field_type in _BOXES):
+            continue
+        lines.append(f"- {widget.field_name}: {value}")
     return lines
 
 
@@ -113,24 +174,22 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
     doc = _open(pdf)
     try:
         pages, look_at = [], []
-        for page in doc:
-            number = page.number + 1
+        rules = _label_rules(doc)
+        for index in range(doc.page_count):
+            pymupdf.TOOLS.reset_mupdf_warnings()  # so what is read below is about this page
+            page = doc[index]
+            number = index + 1
             text = page.get_text(sort=True).strip()
-            boxes = [info["bbox"] for info in page.get_image_info()]
-            mostly_image = _covered_share(boxes, page.rect) >= IMAGE_SHARE
-            if not text:
-                state = "unreadable"
-            elif mostly_image:
-                state = "scan"
-            else:
-                state = "text"
+            image_share = _image_share(page)
+            state = _state(text, _invisible_share(page), image_share)
             fields = _form_fields(page)
             body = text
             if fields:
                 body = "\n\n".join(part for part in (text, "Form fields:\n" + "\n".join(fields)) if part)
-            if mostly_image or state == "unreadable" or fields:
+            complaints = pymupdf.TOOLS.mupdf_warnings()  # MuPDF's own words; never shown, only counted
+            if state != "text" or image_share > LOOK_SHARE or fields or complaints:
                 look_at.append(number)
-            pages.append(Page(number, state, body, _printed(page)))
+            pages.append(Page(number, state, body, _printed(page, rules)))
     finally:
         doc.close()
         pymupdf.TOOLS.reset_mupdf_warnings()  # the store only grows otherwise
