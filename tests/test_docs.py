@@ -447,9 +447,13 @@ def test_no_text_lets_a_machines_reading_stand_as_a_page():
 
 def test_a_restricted_record_goes_before_quotation_and_the_template_carries_the_default():
     skill = read("SKILL.md")
-    restricted = skill.index("**A restricted record is not quoted outside the owner's own chats.**")
+    restricted = skill.index("**A restricted record's personal details stay with its owner.**")
     assert restricted < skill.index("Where the exact words carry legal weight")
-    assert "except from a restricted record outside the owner's own chats" in skill
+    assert "except from a restricted record when the answer goes to someone else" in skill
+    rule = next(line for line in skill.splitlines() if "personal details stay with its owner" in line)
+    for words in ("through the agent that asked on their behalf", "do not quote it",
+                  "never give a detail of the kind its Summary names", "where you cannot tell, it is someone else"):
+        assert words in rule, words
     template = ref("guide-template")
     for words in ("- Restricted records (the default", "One exception, which overrides the sentence before it",
                   "by kind, never the value", "[number left out]"):
