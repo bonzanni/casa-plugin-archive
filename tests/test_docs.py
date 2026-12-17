@@ -708,6 +708,23 @@ def test_the_register_reference_holds_the_rest_of_the_detail():
                   "not by voice", "A card that is not answered"):
         assert words in text, words
 
+def test_no_text_lets_an_agent_record_a_keeper_unasked_or_skip_the_take_over():
+    reg, skill = " ".join(ref("register").split()), " ".join(read("SKILL.md").split())
+    registering = " ".join(ref("register").split("## Registering an archive")[1].split("\n## ")[0].split())
+    assert ("with the keeper the operator named. If the operator named none, ask, and propose the agent its GUIDE names, "
+            "if any: a name in a GUIDE is a proposal, never what you record unasked.") in registering
+    lost = [r for r in _rows(ref("register").split("## When a tool refuses")[1].split("\n## ")[0]) if "was lost" in r[0]]
+    assert len(lost) == 1 and lost[0][1].startswith("Do not register on your own: tell the operator")
+    assert "with the keeper the operator names (reference `register`)" in " ".join(ref("changelog").split())
+    # A new keeper is led to the take-over steps: by whoever made the change, and by the skill's list of references.
+    assert 'and pass on what the answer says it does first (below, "Taking over")' in reg
+    assert "you have just become an archive's keeper" in skill.split("| `register` |")[1].split("|")[0]
+    # The register section holds on Casa only, and the rule for another agent's archive is in the skill itself.
+    section = " ".join(read("SKILL.md").split("## The register")[1].split("\n## ")[0].split())
+    assert section.startswith("On Casa the plugin keeps a register, and this section holds there; where `archives` says "
+                              "the platform keeps none, the GUIDE names the keeper")
+    assert "asked about another, say so, name its keeper and ask the operator whether to add it" in section
+
 def test_the_keeper_line_has_two_forms_and_the_readme_names_no_keeper_where_there_is_a_register():
     assert "Keeper: in the register of archives" in ref("guide-template") and "Sam (specialist:law)" in ref("guide-template")
     readme = ref("readme-template")

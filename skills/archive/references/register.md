@@ -49,7 +49,7 @@ When an archive has moved, its keeper corrects `place` with `register_archive`; 
 
 ## Changing the keeper
 
-Only on the operator's word, and only in a chat with the operator, not by voice: Casa shows the approval card nowhere else. Look up the names and the state with `archives`, then call `change_keeper` with the new keeper's role, its name, and one archive's name or `all` (every active archive that role does not keep yet; a retired archive is handed over by its name). Say nothing before the call. Casa posts a card and tells you to wait; when it says the operator approved, make exactly the same call again. Then tell the new keeper, if that is not you.
+Only on the operator's word, and only in a chat with the operator, not by voice: Casa shows the approval card nowhere else. Look up the names and the state with `archives`, then call `change_keeper` with the new keeper's role, its name, and one archive's name or `all` (every active archive that role does not keep yet; a retired archive is handed over by its name). Say nothing before the call. Casa posts a card and tells you to wait; when it says the operator approved, make exactly the same call again. Then tell the new keeper, if that is not you, and pass on what the answer says it does first (below, "Taking over").
 
 If the operator refuses, say that the refused call changed nothing, and look at `archives` again before you say who keeps the archive: another agent's request may have been approved. Do not call again on your own. A card that is not answered says so itself; nothing has changed, and asking again posts a new card.
 

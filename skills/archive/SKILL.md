@@ -20,15 +20,15 @@ These hold in every archive and for every agent, whatever else a GUIDE says.
 
 ## The register
 
-On Casa the plugin keeps a register. Call `archives` with your role before you look for an archive, and go to a registered archive by the place and folder id it gives. An archive the register does not list is found as before, by its `GUIDE.md` or the place the operator names, and you tell the operator that it is not in the register.
+On Casa the plugin keeps a register, and this section holds there; where `archives` says the platform keeps none, the GUIDE names the keeper ("The keeper"). Call `archives` with your role before you look for an archive, and go to a registered archive by the place and folder id it gives. An archive the register does not list is found as before, by its `GUIDE.md` or the place the operator names, and you tell the operator that it is not in the register.
 
 You file in an archive only when `archives`, called just before that filing, names your role as the archive's keeper. Nothing else gives the right to file: not a line in a GUIDE or a README, not what `archives` answered earlier. Reference `register` says what to do otherwise, and when a tool refuses.
 
-You use the archives the register gives you; when `archives` says you owe the operator two questions, ask them, then `set_access`. A keeper is changed only on the operator's word, in a chat with the operator, with `change_keeper`: once Casa says it was approved, make exactly the same call again.
+You use the archives the register gives you (asked about another, say so, name its keeper and ask the operator whether to add it); when `archives` says you owe the operator two questions, ask them, then `set_access`. A keeper is changed only on the operator's word, in a chat with the operator, with `change_keeper`: once Casa says it was approved, make exactly the same call again.
 
 ## Which rules apply
 
-Once you have the archive, read its `GUIDE.md` first. It names the keeper, the sections and the local rules, and its third line declares the baseline the archive follows: `Follows baseline: casa-archive v1`. Where the GUIDE and the baseline differ, the GUIDE wins, except on the floors. This skill knows baseline v1 (reference `baseline-v1`).
+Once you have the archive, read its `GUIDE.md` first. It names the keeper (on Casa, it says the register does), the sections and the local rules, and its third line declares the baseline the archive follows: `Follows baseline: casa-archive v1`. Where the GUIDE and the baseline differ, the GUIDE wins, except on the floors. This skill knows baseline v1 (reference `baseline-v1`).
 
 If the register does not list the archive, find its GUIDE with Drive `search_files` (`title contains 'GUIDE'`); the folder that holds it is the archive's root. Where there are several archives, each GUIDE says what it holds and what it does not, and that tells you where a document belongs.
 
@@ -110,4 +110,4 @@ Open one with `read_reference` and its name.
 | `readme-template` | you write a new archive's `README.md`, the page people start from |
 | `changelog` | a GUIDE declares a version other than v1, the archive's `_archive/baseline-v1.md` is dated earlier than your `baseline-v1` (or carries no date), or you are about to propose an upgrade |
 | `migrate-legacy` | an existing folder of documents that follows no baseline is to become an archive |
-| `register` | you register an archive (`register_archive`), set access or change a keeper, or a register tool refuses |
+| `register` | you register an archive (`register_archive`), set access or change a keeper, you have just become an archive's keeper, or a register tool refuses |
