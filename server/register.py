@@ -1,4 +1,4 @@
-"""Read the archive register and record archives under the register lock."""
+"""Read the archive register and update archives, access and keepers under the register lock."""
 import datetime
 import re
 
@@ -115,7 +115,15 @@ def archives(as_role: str) -> dict:
                 next=_next(condition, you, entries, agents))
 
 
-def _check_state(data, state):
+def _start(folder, **fields):
+    data = store.new_register()
+    store.write(folder, data)
+    return dict(state=store.state_of(data), started=True, **fields,
+                note="The register was empty and has been started, so if you expected archives "
+                     "it was lost and you should tell the operator, then call again with this state.")
+
+
+def _check_state(data, state, *, check_access=False, approval=False):
     """Return the caller's access number, or None for a first write on 0."""
     if data is not None and data["register"] > store.KNOWN:
         raise store.RegisterError("newer", _NEWER)
@@ -124,12 +132,15 @@ def _check_state(data, state):
         if seen is None:
             return None
         raise store.RegisterError("lost", "The register was lost, so tell the operator and call `archives` again.")
-    if seen is None or seen[:2] != (data["generation"], data["revision"]):
-        raise store.RegisterError("stale", "Your state is out of date because the register changed, so call `archives` again.")
+    if (seen is None or seen[:2] != (data["generation"], data["revision"])
+            or (check_access and seen[2] != data["access_revision"])):
+        action = "call `archives` and ask again" if approval else "call `archives` again"
+        raise store.RegisterError("stale", f"Your state is out of date because the register changed, so {action}.")
     return seen[2]
 
 
-def _record_keeper(data, entry):
+def _record_keeper(data, entry) -> bool:
+    """Report whether access changed so the write can count it once per batch."""
     role, name = entry["keeper_role"], entry["name"]
     agent = _agent(data["agents"], role)
     if agent is None:
@@ -137,8 +148,8 @@ def _record_keeper(data, entry):
     elif agent["archives"] != "all" and name not in agent["archives"]:
         agent["archives"].append(name)
     else:
-        return
-    data["access_revision"] += 1
+        return False
+    return True
 
 
 def _check_prefix(entries, prefix, current=None):
@@ -198,11 +209,7 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
         if status not in (None, "active", "retired"):
             raise store.RegisterError("invalid", "The status is not valid, so give active or retired.")
         if data is None:
-            data = store.new_register()
-            store.write(folder, data)
-            return dict(state=store.state_of(data), started=True, added=False, changed=[], archive=None,
-                        note="The register was empty and has been started, so if you expected archives "
-                             "it was lost and you should tell the operator, then call again with this state.")
+            return _start(folder, added=False, changed=[], archive=None)
 
         fields = dict(name=name, storage=storage, root_id=root_id, place=place, prefix=prefix,
                       holds=holds, keeper_role=keeper_role, keeper_name=keeper_name, status=status)
@@ -213,7 +220,8 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
         if added:
             entry = _addition(entries, fields, day)
             entries.append(entry)
-            _record_keeper(data, entry)
+            if _record_keeper(data, entry):
+                data["access_revision"] += 1
             changed = []
             note = "The archive was added."
             what = f"added {entry['name']}"
@@ -227,3 +235,109 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
             store.write(folder, data)
         return dict(state=store.state_of(dict(data, access_revision=access)), started=False,
                     added=added, changed=changed, archive=entry, note=note)
+
+
+def _named(index, name):
+    entry = index.get(_name_key(name))
+    if entry is None:
+        raise store.RegisterError("unknown_archive", f"The archive {name!r} is not registered, so call `archives` and use a listed name.")
+    return entry
+
+
+def _access_list(index, current, give, take):
+    if "all" in give and give != ["all"]:
+        raise store.RegisterError("invalid", "The give list is not valid, so give all on its own or list archive names.")
+    if give == ["all"]:
+        current = "all"
+    else:
+        additions = [_named(index, name)["name"] for name in give]
+        if current != "all":
+            current = list(dict.fromkeys([*current, *additions]))
+    if not take:
+        return current
+    removed = {_named(index, name)["name"] for name in take}
+    if current == "all":
+        current = [entry["name"] for entry in index.values()]
+    return [name for name in current if name not in removed]
+
+
+def set_access(*, role, name, give: list[str] | None = None, take: list[str] | None = None,
+               as_role, state) -> dict:
+    """Record the operator's access answer against the full state the caller saw."""
+    folder = store.folder()
+    if folder is None:
+        raise store.RegisterError("no_register", _NO_REGISTER)
+    with store.locked(folder):
+        data = store.read(folder)
+        _check_state(data, state, check_access=True)
+        _limit("role", role, 60)
+        _limit("as_role", as_role, 60)
+        _limit("name", name, 40)
+        for field, names in (("give", give), ("take", take)):
+            if names is not None and (not isinstance(names, list) or
+                                      not all(isinstance(n, str) and n.strip() for n in names)):
+                raise store.RegisterError("invalid", f"The {field} argument is not valid, so give a list of archive names.")
+        if data is None:
+            return _start(folder, agent=None)
+
+        index = {_name_key(a["name"]): a for a in data["archives"]}
+        agent = _agent(data["agents"], role)
+        current = agent["archives"] if agent else []
+        access = _access_list(index, current, give or [], take or [])
+        if access != "all":
+            for entry in data["archives"]:
+                if entry["keeper_role"] == role and entry["name"] not in access:
+                    raise store.RegisterError("keeps", f"That role needs access because it keeps {entry['name']}, "
+                                              "so use `change_keeper` first.")
+        day = today()
+        if agent is None:
+            agent = dict(role=role)
+            data["agents"].append(agent)
+        agent.update(name=name, archives=access, set=day)
+        data["access_revision"] += 1
+        data["changes"].append(dict(on=day, what=f"set access for {role}", by=as_role))
+        store.write(folder, data)
+        return dict(state=store.state_of(data), started=False, agent=agent, note="The access answer was recorded.")
+
+
+def change_keeper(keeper_role, keeper_name, archive, state) -> dict:
+    """Apply one approval to the named archive or all active archives in one write."""
+    folder = store.folder()
+    if folder is None:
+        raise store.RegisterError("no_register", _NO_REGISTER)
+    with store.locked(folder):
+        data = store.read(folder)
+        access = _check_state(data, state, approval=True)
+        _limit("keeper_role", keeper_role, 60)
+        _limit("keeper_name", keeper_name, 40)
+        _limit("archive", archive, 60)
+        if data is None:
+            return _start(folder, changed=[], first=None)
+
+        if archive == "all":
+            candidates = [a for a in data["archives"] if a["status"] == "active"]
+        else:
+            index = {_name_key(a["name"]): a for a in data["archives"]}
+            candidates = [_named(index, archive)]
+        entries = [a for a in candidates if a["keeper_role"] != keeper_role]
+        if not entries:
+            raise store.RegisterError("nothing_to_change", "There is nothing to change, so call `archives` to check the keepers.")
+
+        day = today()
+        access_changed = False
+        for entry in entries:
+            what = f"keeper of {entry['name']}: {entry['keeper_role']} to {keeper_role} (approved)"
+            data["changes"].append(dict(on=day, what=what, by="operator approval"))
+            entry.update(keeper_role=keeper_role, keeper_name=keeper_name, keeper_since=day)
+            if _record_keeper(data, entry):
+                access_changed = True
+        if access_changed:
+            data["access_revision"] += 1
+        data["revision"] += 1
+        store.write(folder, data)
+        return dict(state=store.state_of(dict(data, access_revision=access)), started=False,
+                    changed=[entry["name"] for entry in entries],
+                    first="In each archive, run the tidy-up listing without rebuilding any index and finish "
+                          "what it lists before your first filing, then run the whole tidy-up including the "
+                          "rebuild at the start of your next session there.",
+                    note="The keeper was changed.")

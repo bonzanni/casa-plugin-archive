@@ -1,0 +1,284 @@
+"""Access answers and approved changes of keeper under the register lock."""
+from unittest.mock import patch
+
+import pytest
+
+import register
+import register_store as store
+from register_fixtures import START_WORDS, WORDS, add, started
+
+LAW = "specialist:law"
+FINANCE = "specialist:finance"
+CALLER = "resident:assistant"
+NAME = "Test Holding BV"
+OTHER = dict(name="Other", root_id="root-2", prefix="ot", place="Administration/Other")
+THIRD = dict(name="Third", root_id="root-3", prefix="td", place="Administration/Third")
+
+
+def look():
+    return register.archives(CALLER)["state"]
+
+
+@pytest.fixture
+def state(tmp_path, monkeypatch):
+    add(started(tmp_path, monkeypatch))
+    return look()
+
+
+def access(state, role=FINANCE, name="Alex", as_role=CALLER, **fields):
+    return register.set_access(role=role, name=name, as_role=as_role, state=state, **fields)
+
+
+def change(state, archive=NAME, role=FINANCE, name="Alex"):
+    return register.change_keeper(role, name, archive, state)
+
+
+def sentence(message):
+    assert message[0].isupper() and message.endswith(".") and message.count(".") == 1
+    assert "\n" not in message and "Traceback" not in message
+    return message
+
+
+def refused(kind, call, *args, **kwargs):
+    folder = store.folder()
+    path = folder / store.FILE if folder else None
+    before = path.read_bytes() if path and path.exists() else None
+    with pytest.raises(store.RegisterError) as error:
+        call(*args, **kwargs)
+    assert error.value.kind == kind
+    assert WORDS[kind] in error.value.message
+    assert (path.read_bytes() if path and path.exists() else None) == before
+    return sentence(error.value.message)
+
+
+def test_set_access_records_all_and_the_set_date(state, tmp_path, monkeypatch):
+    monkeypatch.setattr(register, "today", lambda: "2026-12-22")
+    result = access(state, give=["all"])
+    data = store.read(tmp_path)
+    assert result["started"] is False
+    sentence(result["note"])
+    assert result["agent"] == data["agents"][-1] == {
+        "role": FINANCE, "name": "Alex", "archives": "all", "set": "2026-12-22"}
+    assert result["state"] == look() == f"{data['generation']}-1-2"
+    assert len(data["changes"]) == 2
+    event = data["changes"][-1]
+    assert event["by"] == CALLER and event["on"] == "2026-12-22" and FINANCE in event["what"]
+    assert access(look(), give=[NAME])["agent"]["archives"] == "all"
+
+
+def test_set_access_gives_and_takes_named_archives(state):
+    add(state, **OTHER)
+    add(look(), **THIRD)
+    first = access(look(), give=[NAME, "Other"])
+    result = access(first["state"], give=[NAME, "Other", "Third"], take=[" other "], name="Sam")
+    assert result["agent"]["archives"] == [NAME, "Third"]
+    assert result["agent"]["name"] == "Sam"
+    assert register.archives(FINANCE)["you"]["archives"] == [NAME, "Third"]
+
+
+def test_a_name_in_another_case_or_with_outer_spaces_is_matched(state):
+    assert access(state, give=["test holding bv "])["agent"]["archives"] == [NAME]
+    assert change(look(), " TEST holding BV")["changed"] == [NAME]
+
+
+def test_all_mixed_with_names_is_refused(state):
+    assert "give" in refused("invalid", access, state, give=["all", NAME])
+
+
+def test_taking_from_all_leaves_every_other_registered_archive_retired_included(state):
+    add(state, **OTHER)
+    add(look(), **THIRD, status="retired")
+    access(look(), give=["all"])
+    assert access(look(), take=[NAME])["agent"]["archives"] == ["Other", "Third"]
+
+
+def test_taking_from_all_with_a_retired_archive_the_role_keeps_keeps_it(state):
+    add(state, **OTHER, status="retired", keeper_role=FINANCE, keeper_name="Alex")
+    access(look(), give=["all"])
+    assert access(look(), take=[NAME])["agent"]["archives"] == ["Other"]
+
+
+@pytest.mark.parametrize("status", ["active", "retired"])
+def test_taking_an_archive_the_role_keeps_is_refused(state, status):
+    add(state, status=status)
+    message = refused("keeps", access, look(), role=LAW, name="Sam", take=[NAME])
+    assert NAME in message and "change_keeper" in message
+
+
+@pytest.mark.parametrize("field", ["give", "take"])
+def test_an_unknown_name_is_refused(state, field):
+    access(state, give=["all"])
+    message = refused("unknown_archive", access, look(), **{field: [NAME, "Other", "Third"]})
+    assert "Other" in message and "Third" not in message
+
+
+def test_set_access_with_neither_give_nor_take_records_the_answer_only(state, tmp_path):
+    result = access(state, role=LAW, name="Sam")
+    assert result["agent"]["archives"] == [NAME]
+    assert result["agent"]["set"] == register.today()
+    assert register.archives(LAW)["you"]["answered"] is True
+    assert result["state"] == f"{store.read(tmp_path)['generation']}-1-2"
+    assert access(look())["agent"]["archives"] == []
+
+
+def test_a_stale_access_revision_refuses_set_access(state):
+    access(state, give=[NAME])
+    refused("stale", access, state, take=[NAME])
+    assert access(look(), take=[NAME])["agent"]["archives"] == []
+
+
+def test_set_access_after_an_archive_write_needs_a_fresh_look(state):
+    generation = state.split("-")[0]
+    assert state == f"{generation}-1-1"
+    access(state, give=[NAME], as_role=FINANCE)
+    assert look() == f"{generation}-1-2"
+    moved = register.register_archive(storage="drive", root_id="root-1", place="Moved",
+                                      as_role=CALLER, state=state)
+    assert moved["changed"] == ["place"]
+    assert moved["state"] == f"{generation}-2-1"
+    refused("stale", access, moved["state"], take=[NAME])
+    assert access(look(), take=[NAME])["agent"]["archives"] == []
+
+
+@pytest.mark.parametrize("call", [access, change])
+def test_a_write_on_0_with_no_file_starts_the_register_for_set_access_and_change_keeper(
+        tmp_path, monkeypatch, call):
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+    result = call("0")
+    assert result["started"] is True
+    if call is access:
+        assert result["agent"] is None
+    else:
+        assert result["changed"] == [] and result["first"] is None
+    assert START_WORDS in sentence(result["note"])
+    data = store.read(tmp_path)
+    assert data == dict(store.new_register(), generation=data["generation"])
+    assert result["state"] == look() == f"{data['generation']}-0-0"
+    refused("stale", call, "0")
+
+
+@pytest.mark.parametrize("call", [access, change])
+@pytest.mark.parametrize("raw,kind", [(b"", "unreadable"), (b'{"register":2}', "newer")])
+def test_an_unreadable_or_newer_register_refuses_set_access_and_change_keeper(
+        state, tmp_path, call, raw, kind):
+    (tmp_path / store.FILE).write_bytes(raw)
+    refused(kind, call, state)
+
+
+def test_change_keeper_changes_one_archive_and_adds_the_agent(state, tmp_path, monkeypatch):
+    before = store.read(tmp_path)
+    monkeypatch.setattr(register, "today", lambda: "2026-12-22")
+    result = change(state)
+    data = store.read(tmp_path)
+    assert result["started"] is False and result["changed"] == [NAME]
+    sentence(result["note"])
+    assert result["state"] == f"{data['generation']}-2-1"
+    assert look() == f"{data['generation']}-2-2"
+    assert data["archives"] == [dict(before["archives"][0], keeper_role=FINANCE,
+                                     keeper_name="Alex", keeper_since="2026-12-22")]
+    assert data["agents"] == [*before["agents"], dict(role=FINANCE, name="Alex", archives=[NAME])]
+    assert len(data["changes"]) == 2
+    event = data["changes"][-1]
+    assert event["by"] == "operator approval" and event["on"] == "2026-12-22"
+    assert all(word in event["what"] for word in (NAME, LAW, FINANCE))
+
+
+def test_change_keeper_all_skips_what_the_role_already_keeps(state, tmp_path):
+    add(state, **OTHER, keeper_role=FINANCE, keeper_name="Alex")
+    add(look(), **THIRD)
+    before = store.read(tmp_path)
+    seen = look()
+    with patch.object(store, "write", wraps=store.write) as write:
+        result = change(seen, "all")
+        write.assert_called_once()
+    data = store.read(tmp_path)
+    assert result["changed"] == [NAME, "Third"]
+    assert data["archives"][1] == before["archives"][1]
+    assert all(a["keeper_role"] == FINANCE for a in data["archives"])
+    assert data["revision"] == before["revision"] + 1
+    assert data["access_revision"] == before["access_revision"] + 1
+    assert data["agents"][-1]["archives"] == ["Other", NAME, "Third"]
+    events = data["changes"][len(before["changes"]):]
+    assert len(events) == 2
+    for event, name in zip(events, result["changed"]):
+        assert event["by"] == "operator approval" and name in event["what"]
+
+
+def test_change_keeper_all_with_nothing_left_is_refused(state):
+    refused("nothing_to_change", change, state, "all", LAW, "Sam")
+
+
+def test_change_keeper_to_the_same_role_is_nothing_to_change(state):
+    refused("nothing_to_change", change, state, role=LAW, name="Alex")
+
+
+def test_change_keeper_on_an_unknown_archive_is_refused(state):
+    assert "other" in refused("unknown_archive", change, state, "other")
+
+
+def test_change_keeper_on_a_stale_revision_is_refused(state):
+    add(state, place="Moved")
+    message = refused("stale", change, state)
+    assert "archives" in message and "ask again" in message
+
+
+def test_an_approved_change_keeper_still_runs_after_an_access_change(state, tmp_path):
+    generation = state.split("-")[0]
+    assert state == f"{generation}-1-1"
+    answer = access(state, give=["all"], as_role=FINANCE)["agent"]
+    assert look() == f"{generation}-1-2"
+    result = change(state)
+    assert result["changed"] == [NAME] and result["state"] == f"{generation}-2-1"
+    assert look() == f"{generation}-2-2"
+    assert answer in store.read(tmp_path)["agents"]
+    refused("stale", access, result["state"], role=LAW, name="Sam", take=[NAME])
+    assert answer in store.read(tmp_path)["agents"]
+    assert access(look(), role=LAW, name="Sam", take=[NAME])["agent"]["archives"] == []
+
+
+def test_change_keeper_on_a_state_from_a_lost_register_is_refused(state, tmp_path, monkeypatch):
+    (tmp_path / store.FILE).unlink()
+    refused("lost", change, state)
+    generation = "k3f9" if not state.startswith("k3f9") else "a123"
+    with patch.object(store, "new_register", return_value=dict(store.new_register(), generation=generation)):
+        add(started(tmp_path, monkeypatch))
+    assert look() == f"{generation}-1-1" and state.endswith("-1-1")
+    refused("stale", change, state)
+
+
+def test_the_old_keeper_is_a_reader_afterwards_and_archives_says_so(state):
+    access(state, role=LAW, name="Sam")
+    change(look())
+    assert register.archives(LAW)["archives"][0]["yours"] == "reader"
+    assert register.archives(FINANCE)["archives"][0]["yours"] == "keeper"
+
+
+def test_change_keeper_tells_the_new_keeper_what_to_do_first(state):
+    first = sentence(change(state)["first"])
+    assert "tidy-up" in first and "listing" in first and "before" in first and "first filing" in first
+    assert "without rebuilding any index" in first and "finish" in first
+    assert "next session" in first and "whole tidy-up" in first
+
+
+def test_a_retired_archive_changes_keeper_by_name_and_not_by_all(state, tmp_path):
+    add(state, **OTHER, status="retired")
+    assert change(look(), "all")["changed"] == [NAME]
+    assert store.read(tmp_path)["archives"][1]["keeper_role"] == LAW
+    assert change(look(), "Other")["changed"] == ["Other"]
+    retired = store.read(tmp_path)["archives"][1]
+    assert retired["status"] == "retired" and retired["keeper_role"] == FINANCE
+
+
+@pytest.mark.parametrize("call", [access, change])
+def test_opening_checks(state, monkeypatch, call):
+    refused("bad_state", call, "7")
+    refused("invalid", call, state, role="r" * 61)
+    refused("invalid", call, state, name="a" * 41)
+    monkeypatch.delenv("CLAUDE_PLUGIN_DATA")
+    refused("no_register", call, state)
+
+
+def test_access_argument_limits_and_lists(state):
+    refused("invalid", access, state, as_role="r" * 61)
+    refused("invalid", access, state, give=NAME)
+    refused("invalid", access, state, take=[1])
