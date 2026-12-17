@@ -354,9 +354,15 @@ def test_migrate_legacy_goes_by_a_pages_state_not_by_look_at():
 
 def test_readme_names_every_tool_and_the_limits():
     readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
-    for tool in TOOLS:
+    for tool in TOOLS + REGISTER_TOOLS:
         assert f"`{tool}`" in readme, tool
     for phrase in ("amd64", "AGPL-3.0-or-later", "not legal advice", "Google Drive plugin", "`edit`"):
+        assert phrase in readme, phrase
+    # The register (plugin 0.2.0): where it is kept, the approval card and where it
+    # works, every copy 0.2.0 or later, outside Casa, roles with skills off and the
+    # voice role, and an uninstall that keeps the data folder the register is in.
+    for phrase in ("register of archives", "approval card", "chat with the operator", "0.2.0 or later",
+                   "no register", "skills", "delegat", "keep the data"):
         assert phrase in readme, phrase
 
 
