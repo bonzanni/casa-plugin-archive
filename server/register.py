@@ -31,7 +31,7 @@ def _name_key(name):
 
 def _limit(field, value, maximum):
     if not isinstance(value, str) or not value.strip() or len(value) > maximum:
-        raise store.RegisterError("invalid", f"Give {field} as text of 1 to {maximum} characters.")
+        raise store.RegisterError("invalid", f"The {field} argument is not valid, so give text of 1 to {maximum} characters.")
 
 
 def _records(data, key):
@@ -125,7 +125,7 @@ def _check_state(data, state):
             return None
         raise store.RegisterError("lost", "The register was lost, so tell the operator and call `archives` again.")
     if seen is None or seen[:2] != (data["generation"], data["revision"]):
-        raise store.RegisterError("stale", "The register changed, so call `archives` again.")
+        raise store.RegisterError("stale", "Your state is out of date because the register changed, so call `archives` again.")
     return seen[2]
 
 
@@ -143,24 +143,24 @@ def _record_keeper(data, entry):
 
 def _check_prefix(entries, prefix, current=None):
     if any(a is not current and a["status"] == "active" and a["prefix"] == prefix for a in entries):
-        raise store.RegisterError("prefix_taken", "An active archive has that prefix, so choose another.")
+        raise store.RegisterError("prefix_taken", "An active archive already has that prefix, so choose another.")
 
 
 def _addition(entries, fields, day):
     missing = [key for key, value in fields.items()
                if key != "status" and (not isinstance(value, str) or not value.strip())]
     if missing:
-        raise store.RegisterError("invalid", f"To add an archive, give {', '.join(missing)}.")
+        raise store.RegisterError("invalid", f"The addition is not valid, so give {', '.join(missing)}.")
     _limit("name", fields["name"], 60)
     _limit("keeper_name", fields["keeper_name"], 40)
     _limit("keeper_role", fields["keeper_role"], 60)
     key = _name_key(fields["name"])
     if key == "all":
-        raise store.RegisterError("invalid", "Choose an archive name other than all.")
+        raise store.RegisterError("invalid", "The archive name is not valid, so choose a name other than all.")
     if not re.fullmatch(r"[a-z][a-z0-9]{0,7}", fields["prefix"]):
-        raise store.RegisterError("invalid", "Start the prefix with a lowercase letter and use up to seven more lowercase letters or digits.")
+        raise store.RegisterError("invalid", "The prefix is not valid, so start it with a lowercase letter and use up to seven more lowercase letters or digits.")
     if any(_name_key(a["name"]) == key for a in entries):
-        raise store.RegisterError("name_taken", "An archive has that name, so choose another.")
+        raise store.RegisterError("name_taken", "An archive already has that name, so choose another.")
     _check_prefix(entries, fields["prefix"])
     return dict(fields, status=fields["status"] or "active", added=day, keeper_since=day)
 
@@ -170,9 +170,9 @@ def _update(entries, entry, fields):
     if (name is not None and (not isinstance(name, str) or _name_key(name) != _name_key(entry["name"]))) or (
         prefix is not None and prefix != entry["prefix"]
     ):
-        raise store.RegisterError("fixed", "Use the recorded name and prefix, which cannot change.")
+        raise store.RegisterError("fixed", "The name and prefix never change, so use the recorded ones.")
     if any(fields[k] is not None and fields[k] != entry[k] for k in ("keeper_role", "keeper_name")):
-        raise store.RegisterError("keeper_fixed", "The keeper is changed with `change_keeper`.")
+        raise store.RegisterError("keeper_fixed", "Nothing was changed, because the keeper is changed with `change_keeper`, on the operator's word.")
     changed = [k for k in ("place", "holds", "status") if fields[k] is not None and fields[k] != entry[k]]
     if "status" in changed and fields["status"] == "active":
         _check_prefix(entries, entry["prefix"], entry)
@@ -192,11 +192,11 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
         access = _check_state(data, state)
         _limit("as_role", as_role, 60)
         if storage != "drive":
-            raise store.RegisterError("invalid", "Use drive for storage.")
+            raise store.RegisterError("invalid", "The storage is not valid, so use drive.")
         if not isinstance(root_id, str) or not root_id.strip():
-            raise store.RegisterError("invalid", "Give the folder id as root_id.")
+            raise store.RegisterError("invalid", "The root_id is not valid, so give the folder id as root_id.")
         if status not in (None, "active", "retired"):
-            raise store.RegisterError("invalid", "Give active or retired as the status.")
+            raise store.RegisterError("invalid", "The status is not valid, so give active or retired.")
         if data is None:
             data = store.new_register()
             store.write(folder, data)

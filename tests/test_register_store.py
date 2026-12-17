@@ -12,6 +12,8 @@ import time
 
 import pytest
 
+from register_fixtures import WORDS
+
 import register_store as store
 
 
@@ -88,6 +90,7 @@ def test_a_file_that_is_not_a_register_is_unreadable_not_empty(tmp_path, content
     (tmp_path / store.FILE).write_bytes(content)
     with pytest.raises(store.RegisterError) as e:
         store.read(tmp_path)
+    assert WORDS["unreadable"] in e.value.message
     assert e.value.kind == "unreadable"
     assert (tmp_path / store.FILE).read_bytes() == content
 
@@ -120,6 +123,7 @@ def test_parse_state(word, parsed):
 def test_a_malformed_state_is_refused(word):
     with pytest.raises(store.RegisterError) as e:
         store.parse_state(word)
+    assert WORDS["bad_state"] in e.value.message
     assert e.value.kind == "bad_state"
 
 
@@ -129,6 +133,7 @@ def test_a_newer_register_is_read_and_never_written(tmp_path):
     assert store.read(tmp_path)["register"] == 2
     with store.locked(tmp_path), pytest.raises(store.RegisterError) as e:
         store.write(tmp_path, newer)
+    assert WORDS["newer"] in e.value.message
     assert e.value.kind == "newer" and json.loads((tmp_path / store.FILE).read_text()) == newer
 
 
@@ -139,6 +144,7 @@ def test_a_write_that_fails_leaves_the_old_file_whole_and_no_temp(tmp_path, monk
     monkeypatch.setattr(os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk")))
     with store.locked(tmp_path), pytest.raises(store.RegisterError) as e:
         store.write(tmp_path, dict(first, revision=9))
+    assert WORDS["cannot_write"] in e.value.message
     assert e.value.kind == "cannot_write" and store.read(tmp_path) == first
     assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
 
@@ -152,6 +158,7 @@ def test_a_folder_that_cannot_be_written_refuses_in_one_sentence(tmp_path):
         with pytest.raises(store.RegisterError) as e:
             with store.locked(tmp_path):
                 store.write(tmp_path, dict(first, revision=1))
+        assert WORDS[e.value.kind] in e.value.message
         assert e.value.kind in ("cannot_write", "busy") and "\n" not in e.value.message
     finally:
         tmp_path.chmod(0o700)
@@ -205,6 +212,7 @@ def test_a_second_writer_waits_and_then_is_refused_as_busy(tmp_path, monkeypatch
         with pytest.raises(store.RegisterError) as e:
             with store.locked(tmp_path):
                 pytest.fail("entered a held lock")
+        assert WORDS["busy"] in e.value.message
         assert e.value.kind == "busy"
         assert 0.3 <= time.monotonic() - start < 2
         assert child.wait(timeout=3) == 0

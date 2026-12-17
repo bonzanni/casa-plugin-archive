@@ -1,11 +1,15 @@
 """Register reads and archive registration through the local rules module."""
 import json
+import os
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
 import register
 import register_store as store
-from register_fixtures import add, started
+from register_fixtures import START_WORDS, WORDS, add, started
 
 LAW = "specialist:law"
 FINANCE = "specialist:finance"
@@ -28,6 +32,7 @@ def refused(kind, call, *args, **kwargs):
     with pytest.raises(store.RegisterError) as e:
         call(*args, **kwargs)
     assert e.value.kind == kind
+    assert WORDS[kind] in e.value.message
     assert (path.read_bytes() if path and path.exists() else None) == before
     return one_sentence(e.value.message)
 
@@ -80,6 +85,7 @@ def test_a_first_write_on_0_starts_the_register_and_adds_nothing(tmp_path, monke
     assert result == dict(started=True, added=False, changed=[], archive=None,
                           state=store.state_of(data), note=result["note"])
     assert result["state"].endswith("-0-0")
+    assert START_WORDS in result["note"]
     note = one_sentence(result["note"]).lower()
     assert all(word in note for word in ("empty", "started", "lost", "operator", "again", "state"))
 
@@ -363,6 +369,17 @@ def test_every_refusal_is_one_sentence(tmp_path, state, monkeypatch):
         ("prefix_taken", state, dict(root_id="root-2", name="Other")),
     ]:
         refused(kind, add, word, **fields)
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "LOCK_WAIT", 0)
+        def busy(*args):
+            raise BlockingIOError()
+        patch.setattr(store.fcntl, "flock", busy)
+        refused("busy", add, state)
+    with monkeypatch.context() as patch:
+        def cannot_write(*args):
+            raise OSError("disk")
+        patch.setattr(store.os, "replace", cannot_write)
+        refused("cannot_write", add, state, **OTHER)
     path = tmp_path / store.FILE
     path.write_text('{"register": 2}')
     refused("newer", add, state)
@@ -372,3 +389,61 @@ def test_every_refusal_is_one_sentence(tmp_path, state, monkeypatch):
     refused("lost", add, state)
     monkeypatch.delenv("CLAUDE_PLUGIN_DATA")
     refused("no_register", add, state)
+
+
+def test_many_processes_registering_at_once_lose_nothing(tmp_path, monkeypatch):
+    started(tmp_path, monkeypatch)
+    script = r"""
+import os, sys, time
+from pathlib import Path
+import register
+import register_store as store
+folder = Path(os.environ["CLAUDE_PLUGIN_DATA"])
+i = int(sys.argv[1])
+(folder / f"ready-{i}").touch()
+deadline = time.monotonic() + 15
+while len(list(folder.glob("ready-*"))) < 8:
+    if time.monotonic() > deadline:
+        raise RuntimeError("workers did not start")
+    time.sleep(0.01)
+original_read = store.read
+first = True
+def slow_read(path):
+    global first
+    data = original_read(path)
+    if first:
+        first = False
+        time.sleep(0.3)
+    return data
+for j in range(5):
+    while True:
+        state = register.archives(f"keeper:{i}")["state"]
+        store.read = slow_read
+        try:
+            register.register_archive(name=f"Archive {i}-{j}", storage="drive",
+                root_id=f"root-{i}-{j}", place="Test", prefix=f"a{i}{j}", holds="Papers",
+                keeper_role=f"keeper:{i}", keeper_name="Sam", as_role="resident:assistant", state=state)
+            break
+        except store.RegisterError as error:
+            if error.kind != "stale":
+                raise
+        finally:
+            store.read = original_read
+"""
+    env = {**os.environ, "PYTHONPATH": str(Path(register.__file__).parent)}
+    children = [subprocess.Popen([sys.executable, "-c", script, str(i)], env=env)
+                for i in range(8)]
+    try:
+        for child in children:
+            assert child.wait(timeout=30) == 0
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    data = store.read(tmp_path)
+    assert len(data["archives"]) == 40
+    assert len({a["name"] for a in data["archives"]}) == 40
+    assert len({a["prefix"] for a in data["archives"]}) == 40
+    assert data["revision"] == 40
+    assert sorted(a["role"] for a in data["agents"]) == [f"keeper:{i}" for i in range(8)]
