@@ -47,6 +47,13 @@ def read(folder: Path) -> dict | None:
     # JSON booleans are not version numbers, even though bool subclasses int.
     if not isinstance(data, dict) or type(data.get("register")) is not int:
         raise RegisterError("unreadable", _UNREADABLE)
+    if data["register"] == 1 and (
+        not isinstance(data.get("generation"), str)
+        or type(data.get("revision")) is not int
+        or type(data.get("access_revision")) is not int
+        or any(not isinstance(data.get(key), list) for key in ("archives", "agents", "changes"))
+    ):
+        raise RegisterError("unreadable", _UNREADABLE)
     return data
 
 

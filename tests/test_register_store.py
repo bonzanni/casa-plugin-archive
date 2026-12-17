@@ -70,7 +70,18 @@ def test_no_file_reads_as_none_and_state_0(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def _invalid_fields():
+    valid = dict(store.new_register(), generation="k3f9")
+    for field, wrong in dict(generation=7, revision=True, access_revision=False,
+                             archives={}, agents="all", changes=None).items():
+        missing = valid.copy()
+        del missing[field]
+        yield pytest.param(json.dumps(missing).encode(), id=f"missing-{field}")
+        yield pytest.param(json.dumps({**valid, field: wrong}).encode(), id=f"wrong-{field}")
+
+
 @pytest.mark.parametrize("content", [
+    *_invalid_fields(),
     b"", b"[]", b'{"register": true}', b"{", b'{"archives": []}', b'{"register": "1"}', b"\xff\xfe",
 ])
 def test_a_file_that_is_not_a_register_is_unreadable_not_empty(tmp_path, content):
