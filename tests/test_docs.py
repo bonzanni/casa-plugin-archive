@@ -25,6 +25,7 @@ from pdf_text import convert
 _SKILL = Path(__file__).resolve().parent.parent / "skills" / "archive"
 CARD_NAME = "2026-06-30_share-purchase-agreement_th-91be07.md"
 TOOLS = ("read_reference", "pdf_to_text", "page_image", "set_page_text", "check", "index_row")
+REGISTER_TOOLS = ("archives", "register_archive", "set_access", "change_keeper")
 
 
 def read(name: str) -> str:
@@ -51,7 +52,7 @@ def fenced(text: str, marker: str) -> str:
 
 def test_size_limits():
     # The skill is read whole at the start of every task: detail goes to the references.
-    assert len(read("SKILL.md").splitlines()) <= 120 and len(read("SKILL.md").encode()) <= 25_000
+    assert len(read("SKILL.md").splitlines()) <= 120 and len(read("SKILL.md").encode()) <= 27_000
     assert len(ref("baseline-v1").splitlines()) <= 250
 
 def test_the_worked_card_and_index_pass_the_check():
@@ -66,7 +67,7 @@ def test_baseline_lists_every_vocabulary_value():
 def test_skill_points_at_every_reference_and_tool():
     text = read("SKILL.md")
     for name in references.NAMES: assert name in text
-    for tool in TOOLS: assert tool in text
+    for tool in TOOLS + REGISTER_TOOLS: assert tool in text
 
 def test_no_agent_is_named_and_no_removed_machinery_returns():
     everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
@@ -592,3 +593,122 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_1_1():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
     assert hashlib.sha256(data).hexdigest() == "6357c82463f8aa43a4593d448ab9a82cee3e00ceaf80f3279236eef1be3593fd"
+
+
+# --- the register of archives (plugin 0.2.0) ------------------------------------
+
+def test_the_standing_line_stands_in_the_skills_description_and_the_archives_tool():
+    front = yaml.safe_load("\n".join(read("SKILL.md").splitlines()[1:read("SKILL.md").splitlines().index("---", 1)]))
+    assert archive_server.STANDING_LINE in " ".join(front["description"].split())
+    assert front["description"].startswith("Use ")
+
+_LOOKUP_RULE = ("Call `archives` with your role before you look for an archive, and go to a registered archive by the "
+                "place and folder id it gives. An archive the register does not list is found as before, by its "
+                "`GUIDE.md` or the place the operator names, and you tell the operator that it is not in the register.")
+
+def test_the_skill_sends_the_agent_to_the_register_first_and_before_each_filing():
+    skill = read("SKILL.md")
+    assert skill.index("## The register") < skill.index("## Which rules apply") < skill.index("## The keeper")
+    assert _LOOKUP_RULE in " ".join(skill.split())
+    rules = skill.split("## Which rules apply")[1].split("\n## ")[0]
+    assert "before anything else" not in rules                       # the register comes first now
+    for sentence in re.split(r"(?<=[.:;])\s", " ".join(skill.split())):  # the Drive search for a GUIDE is the fallback only
+        if "title contains 'GUIDE'" in sentence:
+            assert "does not list" in sentence, sentence
+    for words in ("`archives`", "`set_access`", "`change_keeper`", "`register_archive`", "`register`"):
+        assert words in skill, words
+
+_FILING_RULE = ("You file in an archive only when `archives`, called just before that filing, names your role as "
+                "the archive's keeper. Nothing else gives the right to file: not a line in a GUIDE or a README, "
+                "not what `archives` answered earlier.")
+_KEEPER_TABLE = [   # design-r14.md lines 180-184, cell for cell
+    ['the archive is registered and you are its keeper',
+     'files'],
+    ['the archive is registered and another agent is its keeper',
+     'reads; hands papers to that keeper'],
+    ['the register answers, and the archive is not listed (also: the register is empty)',
+     "reads; files nothing; tells the operator (through the agent it works for, if it works for one). The operator says who keeps it, and it is registered. A keeper named in the archive's GUIDE is offered to the operator as the proposal and is not acted on"],
+    ['the register cannot be read',
+     'reads by the GUIDEs; files nothing; registers nothing; tells the operator; tries again later'],
+    ['a registered archive whose GUIDE or README still names an agent (an archive from before the register)',
+     'the register is right and the old line means nothing. Its keeper proposes to the operator to replace the line, as every change to a GUIDE is proposed, and replaces it once the operator agrees, with a `guide` line in the log; for the archives that exist this is the one-off change below'],
+]
+_TABLE_HEADER = ['`archives` says', 'The agent']
+
+def _rows(text):      # the cells of every Markdown table row, spaces squeezed
+    return [[" ".join(c.split()) for c in line.strip().strip("|").split("|")] for line in text.splitlines() if line.startswith("|")]
+
+def test_the_filing_rule_is_in_the_skill_word_for_word():
+    assert _FILING_RULE in " ".join(read("SKILL.md").split())
+
+def test_the_register_reference_holds_the_keeper_table_row_for_row():
+    rows = _rows(ref("register"))
+    assert _TABLE_HEADER in rows
+    for row in _KEEPER_TABLE[:4]:
+        assert row in rows, row[0]
+    last = [r for r in rows if r[0] == _KEEPER_TABLE[4][0]]      # the fifth row: its action up to the log line; the design's
+    assert len(last) == 1 and last[0][1].startswith(             # closing words ("the one-off change below") point into the design
+        _KEEPER_TABLE[4][1].split("; for the archives that exist")[0])
+    actions = {c: a for c, a in _KEEPER_TABLE}
+    assert actions["the archive is registered and you are its keeper"] == "files"
+    for condition, action in _KEEPER_TABLE[1:4]:               # another keeper; not listed; cannot be read
+        assert "files" not in action.replace("files nothing", "") , condition
+    assert "registers nothing" in _KEEPER_TABLE[3][1]
+
+_REFUSALS = [   # in register.md, a table "When a tool refuses" with the columns "The tool says" | "What you do":
+    # (words in the first cell, words that the second cell must hold)
+    ("the register changed", ["`archives` again", "only where what you now see still calls for it", "check the present fact"]),
+    ("was lost",             ["tell the operator", "says who keeps"]),
+    ("has been started",     ["call again", "tell the operator"]),
+    ("cannot be read",       ["file nothing", "register nothing", "tell the operator", "Home Assistant backup"]),
+    ("must be updated",      ["tell the operator"]),
+    ("is busy",              ["try again"]),
+    ("the keeper is changed with `change_keeper`", ["only on the operator's word", "exactly the same"]),
+    ("it keeps",             ["change the keeper first"]),
+    ("already has that name", ["settle", "with the operator"]),
+    ("already has that prefix", ["with the operator"]),
+    ("is not registered",    ["`archives`", "the name as it gives it"]),
+    ("nothing to change",    ["`archives` again", "before you say who keeps"]),
+    ("keeps no register",    ["the agent its GUIDE names"]),
+    ("is not a state",       ["`archives` again"]),
+    ("never change",         ["keep the recorded name and prefix"]),
+    ("is not valid",         ["correct the argument"]),
+    ("could not be written", ["tell the operator"]),
+]
+
+def test_the_register_reference_says_what_to_do_after_each_refusal():
+    rows = _rows(ref("register").split("## When a tool refuses")[1].split("\n## ")[0])
+    for said, must in _REFUSALS:
+        hit = [r for r in rows if said in r[0]]
+        assert len(hit) == 1, said
+        for words in must: assert words in hit[0][1], (said, words)
+
+_NAME_AND_PLACE = [
+    "An archive is registered under the first line of its GUIDE, and that name, like the prefix, never changes: "
+    "the first line of a registered archive's GUIDE is not changed.",
+    "Its folder in Drive may be renamed and moved, which changes only its place, but not into another archive's "
+    "folder: the folders of two archives stay apart. Check this in Drive when you define an archive, when you "
+    "register one, and when you are told that one has moved; if you see an archive's folder inside another's, "
+    "tell the operator.",
+]
+
+def test_the_register_reference_fixes_an_archives_name_and_keeps_folders_apart():
+    passage = " ".join(ref("register").split("## An archive's name and place")[1].split("\n## ")[0].split())
+    for sentence in _NAME_AND_PLACE: assert sentence in passage, sentence[:40]
+
+def test_the_register_reference_holds_the_rest_of_the_detail():
+    text = ref("register")
+    for words in ("whether it gets all archives or only some", "Taking over", "without rebuilding", "#23", "#24",
+                  "not by voice", "A card that is not answered"):
+        assert words in text, words
+
+def test_the_keeper_line_has_two_forms_and_the_readme_names_no_keeper_where_there_is_a_register():
+    assert "Keeper: in the register of archives" in ref("guide-template") and "Sam (specialist:law)" in ref("guide-template")
+    readme = ref("readme-template")
+    assert "{keeper's name}" in readme and "can say which" in readme        # both forms, each marked for its platform
+    afterwards = ref("define-archive").split("## Afterwards")[1]
+    assert "`change_keeper`" in afterwards and "left as it is" in afterwards
+    assert "`register_archive`" in ref("define-archive") and "another archive already goes by that name" in ref("define-archive")
+
+def test_the_changelog_carries_the_keeper_lines_as_a_step_of_the_upgrade():
+    assert "Keeper: in the register of archives" in ref("changelog") and "README" in ref("changelog")

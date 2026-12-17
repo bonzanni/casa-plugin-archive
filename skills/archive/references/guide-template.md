@@ -2,13 +2,14 @@
 
 Follows baseline: casa-archive v1
 
-<!-- Template. A part in curly brackets, such as {archive name}, says what to write in its place: replace every one, brackets included. Delete the lines that do not apply, and delete this comment. While the archive is being prepared, a part you cannot fill yet (the place, the keeper, the approval date) is written "to be filled by the operator"; nothing is filed into the archive until the operator has filled it and approved this file. Keep line 3 exactly as it is: agents read the baseline version from it. Keep the finished GUIDE under 150 lines. -->
+<!-- Template. A part in curly brackets, such as {archive name}, says what to write in its place: replace every one, brackets included. Delete the lines that do not apply, and delete this comment. While the archive is being prepared, a part you cannot fill yet (the place, the keeper, the approval date) is written "to be filled by the operator"; nothing is filed into the archive until the operator has filled it and approved this file. Keep line 3 exactly as it is: agents read the baseline version from it. Of the two Keeper lines, keep the first on a platform that keeps a register of archives (Casa), the second elsewhere, and delete the other. Keep the finished GUIDE under 150 lines. -->
 
 These are the rules of this archive. An agent reads this file before it reads or files anything here. Where it differs from the baseline (`_archive/baseline-v1.md`), this file wins, except on the four floors at the end.
 
 ## The archive
 
 - Owner: {the person or company whose documents these are}
+- Keeper: in the register of archives. The register names the keeper, and nothing in this file does. The keeper files, edits and tidies; every other agent only reads, and hands a document for this archive to the keeper.
 - Keeper: {the name the agent goes by, then its role as its platform names it in brackets, as in: Sam (specialist:law)}. An agent is the keeper when the role in brackets is its own; the name is for people and may change. The keeper files, edits and tidies; every other agent only reads, and hands a document for this archive to the keeper.
 - Id prefix: `{prefix, for example th}`
 - Holds: {which documents belong here}

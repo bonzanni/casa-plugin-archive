@@ -216,12 +216,14 @@ def read_reference(name: str) -> str:
     skill tells you to open a reference: the full baseline rules (their text is
     dated), how to define a new archive, the GUIDE.md and README.md templates,
     the baseline changelog (what each revision of the text changed, and what to
-    do in an archive filed under an earlier text), or how to convert a legacy
-    archive.
+    do in an archive filed under an earlier text), how to convert a legacy
+    archive, or the register of archives (who keeps which archive, and what to
+    do when a register tool refuses).
 
     Arguments:
     - name: one of "baseline-v1", "define-archive", "guide-template",
-      "readme-template", "changelog", "migrate-legacy" (no ".md", no folder).
+      "readme-template", "changelog", "migrate-legacy", "register" (no ".md",
+      no folder).
 
     Returns the file's text as it is. Any other name is refused with a sentence
     listing the valid ones. It reads only this plugin's own reference files.
