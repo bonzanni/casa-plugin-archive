@@ -1,4 +1,8 @@
 """Access answers and approved changes of keeper under the register lock."""
+import os
+from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -81,8 +85,19 @@ def test_a_name_in_another_case_or_with_outer_spaces_is_matched(state):
     assert change(look(), " TEST holding BV")["changed"] == [NAME]
 
 
-def test_all_mixed_with_names_is_refused(state):
-    assert "give" in refused("invalid", access, state, give=["all", NAME])
+@pytest.mark.parametrize("word", ["all", "All", " ALL "])
+def test_all_mixed_with_names_is_refused(state, word):
+    assert "give" in refused("invalid", access, state, give=[word, NAME])
+
+
+@pytest.mark.parametrize("word", ["All", " ALL "])
+def test_all_matches_with_case_and_outer_spaces(state, word):
+    assert access(state, give=[word])["agent"]["archives"] == "all"
+
+
+@pytest.mark.parametrize("word", ["All", " all "])
+def test_change_keeper_all_matches_with_case_and_outer_spaces(state, word):
+    assert change(state, word)["changed"] == [NAME]
 
 
 def test_taking_from_all_leaves_every_other_registered_archive_retired_included(state):
@@ -282,3 +297,68 @@ def test_access_argument_limits_and_lists(state):
     refused("invalid", access, state, as_role="r" * 61)
     refused("invalid", access, state, give=NAME)
     refused("invalid", access, state, take=[1])
+
+
+def test_many_processes_changing_access_and_keepers_at_once_lose_nothing(tmp_path, monkeypatch):
+    add(started(tmp_path, monkeypatch))
+    for i in range(1, 4):
+        add(look(), name=f"Archive {i}", root_id=f"root-{i + 1}", prefix=f"a{i}")
+    before = store.read(tmp_path)
+    script = r"""
+import os, sys, time
+from pathlib import Path
+import register
+import register_store as store
+folder = Path(os.environ["CLAUDE_PLUGIN_DATA"])
+i = int(sys.argv[1])
+(folder / f"ready-{i}").touch()
+deadline = time.monotonic() + 20
+while len(list(folder.glob("ready-*"))) < 16:
+    if time.monotonic() > deadline:
+        raise RuntimeError("workers did not start")
+    time.sleep(0.01)
+original_read = store.read
+first = True
+def slow_read(path):
+    global first
+    data = original_read(path)
+    if first:
+        first = False
+        time.sleep(0.5)
+    return data
+while True:
+    state = register.archives(f"worker:{i}")["state"]
+    store.read = slow_read
+    try:
+        if i < 12:
+            register.set_access(role=f"reader:{i}", name="Alex", give=["all"],
+                                as_role="resident:assistant", state=state)
+        else:
+            archive = "Test Holding BV" if i == 12 else f"Archive {i - 12}"
+            register.change_keeper(f"keeper:{i}", "Sam", archive, state)
+        break
+    except store.RegisterError as error:
+        if error.kind not in ("stale", "busy"):
+            raise
+    finally:
+        store.read = original_read
+"""
+    env = {**os.environ, "PYTHONPATH": str(Path(register.__file__).parent)}
+    children = [subprocess.Popen([sys.executable, "-c", script, str(i)], env=env)
+                for i in range(16)]
+    try:
+        for child in children:
+            assert child.wait(timeout=45) == 0
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    data = store.read(tmp_path)
+    readers = [a for a in data["agents"] if a["role"].startswith("reader:")]
+    assert {a["role"] for a in readers} == {f"reader:{i}" for i in range(12)}
+    assert all(a.get("set") for a in readers)
+    assert {a["name"]: a["keeper_role"] for a in data["archives"]} == {
+        "Test Holding BV": "keeper:12", **{f"Archive {i}": f"keeper:{i + 12}" for i in range(1, 4)}}
+    assert data["revision"] == before["revision"] + 4
+    assert not list(tmp_path.glob("*.tmp"))

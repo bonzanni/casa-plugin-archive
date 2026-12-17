@@ -245,9 +245,10 @@ def _named(index, name):
 
 
 def _access_list(index, current, give, take):
-    if "all" in give and give != ["all"]:
+    give_all = any(_name_key(name) == "all" for name in give)
+    if give_all and len(give) != 1:
         raise store.RegisterError("invalid", "The give list is not valid, so give all on its own or list archive names.")
-    if give == ["all"]:
+    if give_all:
         current = "all"
     else:
         additions = [_named(index, name)["name"] for name in give]
@@ -314,7 +315,7 @@ def change_keeper(keeper_role, keeper_name, archive, state) -> dict:
         if data is None:
             return _start(folder, changed=[], first=None)
 
-        if archive == "all":
+        if _name_key(archive) == "all":
             candidates = [a for a in data["archives"] if a["status"] == "active"]
         else:
             index = {_name_key(a["name"]): a for a in data["archives"]}

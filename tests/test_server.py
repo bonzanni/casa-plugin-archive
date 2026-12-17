@@ -552,7 +552,7 @@ def test_give_and_take_require_lists_of_names(data_folder, listed, field, value)
     assert served("archives", {"as_role": ACCESS["role"]})["you"]["archives"] == names
 
 
-@pytest.mark.parametrize("args,expected", [({"give": [ARCHIVE]}, [ARCHIVE]), ({"give": ["all"]}, "all"), ({}, [])])
+@pytest.mark.parametrize("args,expected", [({"give": [ARCHIVE]}, [ARCHIVE]), ({"give": ["all"]}, "all"), ({"give": ["All"]}, "all"), ({}, [])])
 def test_give_by_name_all_or_omitted(listed, args, expected):
     answer = served("set_access", dict(ACCESS, state=listed, **args))
     assert answer["agent"]["archives"] == expected
