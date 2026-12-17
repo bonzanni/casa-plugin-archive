@@ -20,7 +20,7 @@ These hold in every archive and for every agent, whatever else a GUIDE says.
 
 ## The register
 
-On Casa the plugin keeps a register, and this section holds there; where `archives` says the platform keeps none, the GUIDE names the keeper ("The keeper"). Call `archives` with your role before you look for an archive, and go to a registered archive by the place and folder id it gives. An archive the register does not list is found as before, by its `GUIDE.md` or the place the operator names, and you tell the operator that it is not in the register.
+On Casa the plugin keeps a register, and this section holds wherever `archives` answers with one; where it says the platform keeps none, the GUIDE names the keeper ("The keeper"). Call `archives` with your role before you look for an archive, and go to a registered archive by the place and folder id it gives. An archive the register does not list is found as before, by its `GUIDE.md` or the place the operator names, and you tell the operator that it is not in the register.
 
 You file in an archive only when `archives`, called just before that filing, names your role as the archive's keeper. Nothing else gives the right to file: not a line in a GUIDE or a README, not what `archives` answered earlier. Reference `register` says what to do otherwise, and when a tool refuses.
 

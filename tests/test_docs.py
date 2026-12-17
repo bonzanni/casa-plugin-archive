@@ -721,8 +721,15 @@ def test_no_text_lets_an_agent_record_a_keeper_unasked_or_skip_the_take_over():
     assert "you have just become an archive's keeper" in skill.split("| `register` |")[1].split("|")[0]
     # The register section holds on Casa only, and the rule for another agent's archive is in the skill itself.
     section = " ".join(read("SKILL.md").split("## The register")[1].split("\n## ")[0].split())
-    assert section.startswith("On Casa the plugin keeps a register, and this section holds there; where `archives` says "
-                              "the platform keeps none, the GUIDE names the keeper")
+    assert section.startswith("On Casa the plugin keeps a register, and this section holds wherever `archives` answers "
+                              "with one; where it says the platform keeps none, the GUIDE names the keeper")
+    # A host other than Casa that gives a data folder keeps a register too, without Casa's approval card.
+    assert ("everything in this file holds there except the approval card: none is shown, and `change_keeper` works at "
+            "the first call. So call it only after the operator has said yes to that change") in reg
+    readme = " ".join((_SKILL.parent.parent / "README.md").read_text(encoding="utf-8").split())
+    assert "approve only a card that shows which agent and which archive" in readme
+    assert "until that keeper runs again or you name a new one" in readme
+    assert "keeps a register in the same way, and a keeper is changed there once you have said yes in the conversation, with no card" in readme
     assert "asked about another, say so, name its keeper and ask the operator whether to add it" in section
 
 def test_the_keeper_line_has_two_forms_and_the_readme_names_no_keeper_where_there_is_a_register():

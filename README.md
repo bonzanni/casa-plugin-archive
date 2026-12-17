@@ -52,7 +52,7 @@ The register is the only record of who keeps an archive. An agent files in an ar
 
 **A role that is to use archives loads skills.** The steps for reading and filing are in the plugin's skill. A role with skills switched off that is given the plugin learns that archives exist, and hands the question on to an agent that can read them. Casa's voice role is not given the plugin: it reaches the archives by delegating to an agent that has it.
 
-**Changing the keeper** needs your approval on a card. Ask the assistant, for example: *"Make Sam (specialist:law) the keeper of Test Holding BV."* Casa then shows an approval card, such as *"Make specialist:law (Sam) the keeper of the archive(s): Test Holding BV"*. One request can also hand over every active archive at once.
+**Changing the keeper** needs your approval on a card. Ask the assistant, for example: *"Make Sam (specialist:law) the keeper of Test Holding BV."* Casa then shows an approval card, such as *"Make specialist:law (Sam) the keeper of the archive(s): Test Holding BV"*. Casa writes the card's words from that sentence and may leave out a part of it: approve only a card that shows which agent and which archive. One request can also hand over every active archive at once.
 
 - **Approved:** the change is made, and the new keeper is told. Before its first filing it looks through the archive for unfinished work and finishes it.
 - **Refused:** nothing changes, and the assistant says so.
@@ -65,11 +65,11 @@ The approval card exists only in a chat with the operator: a Telegram chat with 
 - **The register is lost** (Casa restored without its backup): the archives in Drive are untouched and can still be read. Nobody files in them until they are registered again. The assistant looks for them in Drive and puts the whole list to you at once, and you say who keeps each.
 - **The register cannot be read** (a damaged file): nothing is written to it, nobody files, and the assistant tells you. Restore it from the Home Assistant backup, or repair it by hand.
 - **The register is restored from an older backup:** it names the keepers of that day. A keeper change approved since then is gone; ask for it again.
-- **A keeper no longer exists** (the agent was removed), or cannot be reached after a change: nothing is filed in its archives until you name a new keeper.
+- **A keeper no longer exists** (the agent was removed), or cannot be reached after a change: nothing is filed in its archives until that keeper runs again or you name a new one.
 
 **Uninstalling** the plugin does not delete the register: Casa and the Home Assistant backup keep the data folder it is in, so a reinstall finds it as it was.
 
-**Outside Casa** there is no register, and no approval card. The register's tools say that this platform keeps no register. Each archive's `GUIDE.md` names its keeper, as before 0.2.0, and a keeper is changed by changing that line, on your word.
+**Outside Casa** there is no approval card. Where the host gives the plugin no data folder, the register's tools say that this platform keeps no register; each archive's `GUIDE.md` names its keeper, as before 0.2.0, and a keeper is changed by changing that line, on your word. A host that does give the plugin a data folder, as Claude Code does, keeps a register in the same way, and a keeper is changed there once you have said yes in the conversation, with no card.
 
 ## Tools
 

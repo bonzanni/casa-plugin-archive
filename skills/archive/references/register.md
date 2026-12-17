@@ -1,6 +1,6 @@
 # The register of archives
 
-On Casa this plugin keeps a register of archives: which archives exist, where each is, what each holds, and which agent keeps it. Every agent that has the plugin reads the same register. Four tools serve it: `archives` reads it and writes nothing; `register_archive` adds an archive or updates one; `set_access` records which archives an agent uses; `change_keeper` hands archives to another keeper, and only after the operator approves it on a card. Outside Casa there is no register: every one of these tools says that this platform keeps no register (see the end of this file).
+On Casa this plugin keeps a register of archives: which archives exist, where each is, what each holds, and which agent keeps it. Every agent that has the plugin reads the same register. Four tools serve it: `archives` reads it and writes nothing; `register_archive` adds an archive or updates one; `set_access` records which archives an agent uses; `change_keeper` hands archives to another keeper, and only after the operator approves it on a card. A platform that gives the plugin no data folder keeps no register, and every one of these tools says so; another platform that gives one keeps a register in the same way, without the approval card (see the end of this file).
 
 ## Who keeps an archive
 
@@ -97,4 +97,6 @@ A refusal is one sentence, and the call changed nothing. Find its words in the f
 
 ## Where there is no register
 
-Outside Casa the tools say that this platform keeps no register, and the GUIDE names the keeper, as the skill says in "The keeper". A new keeper is named by changing that line, on the operator's word, as `define-archive` ("Afterwards") says.
+Where the platform gives the plugin no data folder, the tools say that this platform keeps no register, and the GUIDE names the keeper, as the skill says in "The keeper". A new keeper is named by changing that line, on the operator's word, as `define-archive` ("Afterwards") says.
+
+A platform other than Casa that does give the plugin a data folder (Claude Code does) keeps a register, and everything in this file holds there except the approval card: none is shown, and `change_keeper` works at the first call. So call it only after the operator has said yes to that change, for those archives, in the conversation.
