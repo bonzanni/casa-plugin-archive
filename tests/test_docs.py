@@ -4,6 +4,7 @@ The skill and its references are what an agent reads; these tests keep the
 worked examples valid and the stated names, values and limits equal to the
 ones the tools enforce.
 """
+import hashlib
 import re
 from pathlib import Path
 
@@ -365,8 +366,7 @@ _TEXT_LINE = "Text of 2026-12-16 (plugin 0.1.1)"
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    manifest = json.loads((_SKILL.parent.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert f"(plugin {manifest['version']})" in _TEXT_LINE
+    assert _TEXT_LINE == "Text of 2026-12-16 (plugin 0.1.1)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
@@ -587,3 +587,8 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
         assert "at least half" in text and "hidden" in text, name
         for wrong in ("most of its text", "most of it lies", "stored with a picture", "stored with the picture"):
             assert wrong not in text, (name, wrong)
+
+
+def test_the_baseline_is_byte_for_byte_the_text_released_in_0_1_1():
+    data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == "6357c82463f8aa43a4593d448ab9a82cee3e00ceaf80f3279236eef1be3593fd"

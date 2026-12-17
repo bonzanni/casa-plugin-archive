@@ -18,6 +18,7 @@ import pdf_text
 from archive_server import check, index_row, page_image, pdf_to_text, read_reference, set_page_text
 from fixtures import card, index_with, noise_pdf, scan_pdf, text_pdf
 from mcp.server.mcpserver.exceptions import ToolError
+from register_fixtures import START_WORDS, WORDS
 from textcopy import parse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -178,7 +179,8 @@ def test_the_read_reference_description_names_the_dated_baseline_text():
 
 def test_every_description_names_each_parameter():
     served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
-    for fn in TOOLS:
+    for fn in (*TOOLS, archive_server.archives, archive_server.register_archive,
+               archive_server.set_access, archive_server.change_keeper):
         description = served[fn.__name__]
         for param in inspect.signature(fn).parameters:
             assert param in description, f"{fn.__name__} does not mention {param}"
@@ -387,28 +389,20 @@ def _damaged_pdf() -> bytes:
     return good[:mid] + b"xx" + good[mid + 40:]
 
 
-def test_over_stdio_errors_are_tool_errors_and_stdout_is_only_protocol(handoff):
+def _stdio(*calls):
     from mcp.types import LATEST_PROTOCOL_VERSION
-    not_pdf = put(handoff, "x.pdf", b"%PDF-1.4\nnot really")
-    damaged = put(handoff, "d.pdf", _damaged_pdf())
     requests = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": LATEST_PROTOCOL_VERSION, "capabilities": {},
             "clientInfo": {"name": "test", "version": "0"}}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
-            "name": "pdf_to_text",
-            "arguments": {"handoff_path": not_pdf, "record_id": "th-1", "source_path": "x.pdf"}}},
-        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
-            "name": "pdf_to_text",
-            "arguments": {"handoff_path": damaged, "record_id": "th-2", "source_path": "d.pdf"}}},
+        *calls,
     ]
     env = {**os.environ, "PYTHONPATH": str(ROOT / "server" / "vendor")}
     proc = subprocess.Popen([sys.executable, str(ROOT / "server" / "archive_server.py")],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             env=env)
     replies = {}
-    lines = []
     try:
         for request in requests:
             proc.stdin.write((json.dumps(request) + "\n").encode())
@@ -416,7 +410,6 @@ def test_over_stdio_errors_are_tool_errors_and_stdout_is_only_protocol(handoff):
             while "id" in request and request["id"] not in replies:
                 line = proc.stdout.readline()
                 assert line, proc.stderr.read().decode()
-                lines.append(line)
                 message = json.loads(line)          # every stdout line is a protocol message
                 assert message.get("jsonrpc") == "2.0"
                 if "id" in message:
@@ -428,6 +421,32 @@ def test_over_stdio_errors_are_tool_errors_and_stdout_is_only_protocol(handoff):
         proc.stdout.close()
         proc.stderr.close()
     assert rest == b"", rest
+    return replies
+
+
+def test_starting_the_real_server_and_listing_tools_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+    replies = _stdio(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "archives", "arguments": {"as_role": "resident:assistant"}}},
+    )
+    assert len(replies[2]["result"]["tools"]) == 10
+    assert json.loads(replies[3]["result"]["content"][0]["text"])["state"] == "0"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_over_stdio_errors_are_tool_errors_and_stdout_is_only_protocol(handoff):
+    not_pdf = put(handoff, "x.pdf", b"%PDF-1.4\nnot really")
+    damaged = put(handoff, "d.pdf", _damaged_pdf())
+    replies = _stdio(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "pdf_to_text",
+            "arguments": {"handoff_path": not_pdf, "record_id": "th-1", "source_path": "x.pdf"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "pdf_to_text",
+            "arguments": {"handoff_path": damaged, "record_id": "th-2", "source_path": "d.pdf"}}},
+    )
     refused = replies[2]["result"]
     assert refused["isError"] is True
     # The SDK puts "Error executing tool <name>: " before a tool's own sentence.
@@ -435,3 +454,144 @@ def test_over_stdio_errors_are_tool_errors_and_stdout_is_only_protocol(handoff):
     read = replies[3]["result"]
     assert read.get("isError") is not True
     assert json.loads(read["content"][0]["text"])["pages"] == 1
+
+
+# --- the register through the SDK ------------------------------------------------
+
+ARCHIVE = "Test Holding BV"
+CALLER = {"as_role": "resident:assistant"}
+ADD = dict(CALLER, name=ARCHIVE, storage="drive", root_id="root-1",
+           place="Administration/Test Holding BV", prefix="th", holds="Company papers of Test Holding BV",
+           keeper_role="specialist:law", keeper_name="Sam")
+ACCESS = dict(CALLER, role="specialist:finance", name="Alex")
+CHANGE = dict(keeper_role="specialist:finance", keeper_name="Alex", archive=ARCHIVE)
+
+
+def served(tool, args):
+    result = asyncio.run(archive_server.mcp.call_tool(tool, args))
+    return json.loads(result.content[0].text)
+
+
+def refusal(tool, args) -> str:
+    with pytest.raises(ToolError) as caught:
+        asyncio.run(archive_server.mcp.call_tool(tool, args))
+    prefix = f"Error executing tool {tool}: "
+    message = str(caught.value)
+    assert message.startswith(prefix)
+    sentence = one_sentence(message[len(prefix):])
+    assert "validation" not in sentence.lower()
+    return sentence
+
+
+@pytest.fixture
+def data_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture
+def initial(data_folder):
+    start = served("register_archive", dict(ADD, state="0"))
+    assert start["started"] and not start["added"] and START_WORDS in one_sentence(start["note"])
+    assert served("archives", CALLER)["archives"] == []
+    return start["state"]
+
+
+@pytest.fixture
+def listed(initial):
+    added = served("register_archive", dict(ADD, state=initial))
+    assert added["added"] and added["archive"]["name"] == ARCHIVE
+    listing = served("archives", CALLER)
+    assert [a["name"] for a in listing["archives"]] == [ARCHIVE]
+    return listing["state"]
+
+
+def test_served_register_round_from_zero_through_change_keeper(listed):
+    answer = served("set_access", dict(ACCESS, give=[ARCHIVE], state=listed))
+    assert answer["agent"]["archives"] == [ARCHIVE]
+    change = served("change_keeper", dict(CHANGE, state=answer["state"]))
+    assert change["changed"] == [ARCHIVE] and change["first"]
+    view = served("archives", {"as_role": ACCESS["role"]})
+    assert view["archives"][0]["yours"] == "keeper"
+
+
+def test_served_stale_and_keeper_fixed(initial, listed):
+    assert WORDS["stale"] in refusal("register_archive", dict(ADD, state=initial)).lower()
+    other = dict(ADD, state=listed, keeper_role=ACCESS["role"], keeper_name=ACCESS["name"])
+    assert WORDS["keeper_fixed"] in refusal("register_archive", other).lower()
+
+
+def test_served_no_register(monkeypatch):
+    monkeypatch.delenv("CLAUDE_PLUGIN_DATA", raising=False)
+    assert WORDS["no_register"] in refusal("register_archive", dict(ADD, state="0")).lower()
+
+
+@pytest.mark.parametrize("tool,args", [
+    ("register_archive", ADD), ("set_access", ACCESS), ("change_keeper", CHANGE),
+])
+@pytest.mark.parametrize("state", [7, 0, 1.5])
+def test_numeric_state_is_refused_before_any_write(data_folder, tool, args, state):
+    message = refusal(tool, dict(args, state=state)).lower()
+    assert "state" in message and "text" in message
+    assert list(data_folder.iterdir()) == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("give", ARCHIVE), ("give", '["all"]'),
+    ("take", ARCHIVE), ("take", '["Test Holding BV"]'), ("take", "null"),
+    ("give", [7]), ("take", [None]),
+])
+def test_give_and_take_require_lists_of_names(data_folder, listed, field, value):
+    names = [ARCHIVE] if field == "take" else []
+    answer = served("set_access", dict(ACCESS, state=listed, give=names))
+    path = data_folder / "register.json"
+    before = path.read_bytes()
+    message = refusal("set_access", dict(ACCESS, state=answer["state"], **{field: value})).lower()
+    assert field in message and "list" in message and "name" in message
+    assert path.read_bytes() == before
+    assert served("archives", {"as_role": ACCESS["role"]})["you"]["archives"] == names
+
+
+@pytest.mark.parametrize("args,expected", [({"give": [ARCHIVE]}, [ARCHIVE]), ({"give": ["all"]}, "all"), ({}, [])])
+def test_give_by_name_all_or_omitted(listed, args, expected):
+    answer = served("set_access", dict(ACCESS, state=listed, **args))
+    assert answer["agent"]["archives"] == expected
+    you = served("archives", {"as_role": ACCESS["role"]})["you"]
+    assert you["answered"] and you["archives"] == expected
+
+
+def test_json_looking_name_and_place_stay_text(initial):
+    served("register_archive", dict(ADD, name="[]", place="null", state=initial))
+    entry = served("archives", CALLER)["archives"][0]
+    assert entry["name"] == "[]" and entry["place"] == "null"
+
+
+@pytest.mark.parametrize("tool,args,missing", [("set_access", ACCESS, "state"), ("check", {}, "text")])
+def test_missing_required_argument(data_folder, tool, args, missing):
+    message = refusal(tool, args).lower()
+    assert missing in message and "missing" in message
+    assert list(data_folder.iterdir()) == []
+
+
+def test_change_keeper_refuses_an_undeclared_argument(data_folder):
+    message = refusal("change_keeper", dict(CHANGE, state="0", extra_field=True))
+    assert "extra_field" in message
+    assert list(data_folder.iterdir()) == []
+
+
+def test_validation_names_each_problem_in_one_sentence():
+    message = refusal("page_image", {"page": [], "extra_field": True}).lower()
+    assert "pdf_path" in message and "missing" in message
+    assert "page" in message and "integer" in message
+    assert "extra_field" in message and "unexpected" in message
+
+
+def test_unexpected_register_exception_is_not_sent_raw(data_folder, monkeypatch):
+    import register
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("private detail\nsecond line")
+
+    monkeypatch.setattr(register, "archives", broken)
+    message = refusal("archives", CALLER)
+    assert "private" not in message and "second line" not in message and "try again" in message

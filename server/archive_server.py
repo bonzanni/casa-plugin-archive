@@ -7,10 +7,11 @@ import inspect
 import json
 from pathlib import Path, PurePosixPath
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, ValidationError
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
 from mcp.server.mcpserver.utilities.types import Image
 
 import casa_handoff
@@ -18,9 +19,48 @@ import cards
 import index
 import pdf_text  # first PDF import: it mutes MuPDF's stdout diagnostics
 import references
+import register
+import register_store
 import textcopy
 
 mcp = MCPServer("archive")
+
+
+class _ArgumentError(ValidationError):
+    """The SDK keeps a ValidationError's text during validation, but drops a ToolError's."""
+
+    def __str__(self):
+        problems = []
+        for error in self.errors():
+            name, *items = error["loc"]
+            kind = error["type"]
+            if kind == "missing":
+                problem = f"{name} is missing"
+            elif kind == "extra_forbidden":
+                problem = f"{name!r} is unexpected"
+            elif kind == "list_type" or items:
+                problem = f"{name} must be a list of archive names"
+            elif kind.startswith("int"):
+                problem = f"{name} must be an integer"
+            else:
+                problem = f"{name} must be text"
+            if problem not in problems:
+                problems.append(problem)
+        return _sentence("Check the arguments: " + ", ".join(problems))
+
+
+class _ToolMetadata(FuncMetadata):
+    def validate_arguments(self, arguments_to_validate):
+        try:
+            return super().validate_arguments(arguments_to_validate)
+        except ValidationError as exc:
+            raise _ArgumentError.from_exception_data(exc.title, exc.errors()) from None
+
+
+class _RegisterMetadata(_ToolMetadata):
+    def pre_parse_json(self, data):
+        # A quoted list must never grant access, and even "null" can be a place.
+        return data
 
 
 def _tool(fn):
@@ -35,7 +75,7 @@ def _tool(fn):
 
     Output stays unstructured, the text-only result Casa reads. A call with an
     argument `fn` does not declare is refused, and the served schema says so
-    (`_refuse_undeclared`).
+    (`_configure_arguments`).
     """
     @functools.wraps(fn)
     async def call(**kwargs):
@@ -48,13 +88,12 @@ def _tool(fn):
             raise ToolError(str(exc) or type(exc).__name__) from exc
 
     mcp.tool(structured_output=False)(call)
-    _refuse_undeclared(mcp._tool_manager.get_tool(fn.__name__))
+    _configure_arguments(mcp._tool_manager.get_tool(fn.__name__))
     return fn
 
 
-def _refuse_undeclared(tool) -> None:
-    """Make the registered `tool` refuse an argument its signature does not
-    declare, and publish that in its input schema.
+def _configure_arguments(tool) -> None:
+    """Report validation failures plainly and forbid undeclared arguments.
 
     The SDK's argument model ignores such an argument: the call passes, the
     tool never sees it, and nothing says so, while Casa's tap card shows the
@@ -64,6 +103,10 @@ def _refuse_undeclared(tool) -> None:
     `arg_model` on every call), and the schema is the subclass's, which
     carries `"additionalProperties": false`.
     """
+    metadata = _ToolMetadata
+    if tool.name in {"archives", "register_archive", "set_access", "change_keeper"}:
+        metadata = _RegisterMetadata
+    tool.fn_metadata = metadata(**dict(tool.fn_metadata))
     model = tool.fn_metadata.arg_model
     strict = type(model.__name__, (model,), {"model_config": ConfigDict(extra="forbid")})
     tool.fn_metadata.arg_model = strict
@@ -104,7 +147,7 @@ def _plainly():
             raise ToolError(f"This file is larger than the handoff folder's limit of "
                             f"{casa_handoff.MAX_FILE_BYTES:,} bytes.") from None
         raise ToolError(_sentence(exc)) from None
-    except (textcopy.TextCopyError, cards.CardError, pdf_text.PdfError) as exc:
+    except (textcopy.TextCopyError, cards.CardError, pdf_text.PdfError, register_store.RegisterError) as exc:
         raise ToolError(_sentence(exc.message)) from None
     except Exception as exc:
         raise ToolError(_sentence(str(exc) or "Something went wrong")) from None
@@ -455,6 +498,113 @@ def index_row(card: str) -> str:
     """
     with _plainly():
         return index.index_row(card)
+
+
+# --- the register ----------------------------------------------------------------
+
+STANDING_LINE = ("Use before you answer anything from the operator's own or a company's papers (a contract, "
+                 "a deed, a tax paper, a policy, a certificate), or are handed such a paper: the documents are "
+                 "kept in archives, and the tool `archives` lists the ones kept here, where each is and which "
+                 "agent keeps it.")
+
+
+def _register_reply(fn, **arguments):
+    with _plainly():
+        try:
+            return _reply(fn(**arguments))
+        except register_store.RegisterError:
+            raise
+        except Exception:
+            raise ToolError("The register call failed, so tell the operator and try again later.") from None
+
+
+def archives(as_role: str) -> str:
+    """Look again just before filing. Only the keeper may file.
+
+    Arguments:
+    - as_role: your own role as the platform names it, as in filed_by.
+
+    Returns JSON with the register's state, archives, agents and next steps.
+    Each archive says where it is, who keeps it and whether you are its keeper,
+    a reader or neither. This call writes nothing. If the register cannot be
+    read or the call is refused, file nothing and register nothing.
+    """
+    return _register_reply(register.archives, as_role=as_role)
+
+
+archives.__doc__ = STANDING_LINE + "\n\n" + inspect.getdoc(archives)
+_tool(archives)
+
+
+@_tool
+def register_archive(*, name: str | None = None, storage: str, root_id: str, place: str | None = None,
+                     prefix: str | None = None, holds: str | None = None, keeper_role: str | None = None,
+                     keeper_name: str | None = None, as_role: str, status: str | None = None, state: str) -> str:
+    """Add an archive on the operator's word, or update its place, contents or
+    status. This tool never changes a recorded keeper. Use change_keeper for that.
+
+    Arguments:
+    - name: the first line of the GUIDE, fixed when added.
+    - storage: "drive".
+    - root_id: the archive folder's id, which identifies it in that storage.
+    - place: where to find the folder.
+    - prefix: the record id prefix in the GUIDE, fixed when added.
+    - holds: what papers the archive holds.
+    - keeper_role and keeper_name: the role and name the operator chose.
+    - as_role: your own role.
+    - status: "active" (the default for a new archive) or "retired".
+    - state: the last state you saw, as text.
+
+    Give all fields except status for a new archive. For an update leave out
+    fields that stay as they are. Returns JSON with the entry, what changed
+    and the next state. On "0" it only starts the register, so call again with
+    the returned state. A refusal leaves the entry alone and says what to do.
+    """
+    return _register_reply(register.register_archive, name=name, storage=storage, root_id=root_id,
+                           place=place, prefix=prefix, holds=holds, keeper_role=keeper_role,
+                           keeper_name=keeper_name, as_role=as_role, status=status, state=state)
+
+
+@_tool
+def set_access(*, role: str, name: str, give: list[str] | None = None,
+               take: list[str] | None = None, as_role: str, state: str) -> str:
+    """Record the operator's answer about which archives an agent may use.
+
+    Arguments:
+    - role and name: the agent's platform role and display name.
+    - give: a list of archive names to add, or ["all"] for all archives.
+    - take: a list of archive names to remove.
+    - as_role: your own role.
+    - state: the last state you saw, as text.
+
+    Omit both lists to record the answer without changing access. Returns JSON
+    with the agent and the next state. On "0" it only starts the register.
+    A refusal leaves access alone. To take away an archive the agent keeps,
+    change its keeper first.
+    """
+    return _register_reply(register.set_access, role=role, name=name, give=give, take=take,
+                           as_role=as_role, state=state)
+
+
+@_tool
+def change_keeper(keeper_role: str, keeper_name: str, archive: str, state: str) -> str:
+    """Hand archives to a new keeper. On Casa this works only in a chat with
+    the operator. The first call tells you to wait for the operator's approval.
+    Once approved, make the same call again with exactly the same arguments.
+
+    Arguments:
+    - keeper_role: the new keeper's platform role.
+    - keeper_name: the new keeper's display name.
+    - archive: one registered name, or "all" for every active archive.
+    - state: the state from archives when you looked up the names, as text.
+
+    Returns JSON with the archives changed, the new keeper's first steps and
+    the next state. On "0" it only starts the register. A refusal changes no
+    keeper. Look again with archives before asking again.
+    """
+    return _register_reply(register.change_keeper, keeper_role=keeper_role, keeper_name=keeper_name,
+                           archive=archive, state=state)
+
 
 def main() -> None:
     mcp.run()
