@@ -49,7 +49,9 @@ def fenced(text: str, marker: str) -> str:
 # --- the brief's cases ---------------------------------------------------------
 
 def test_size_limits():
-    assert len(read("SKILL.md").splitlines()) <= 120 and len(ref("baseline-v1").splitlines()) <= 200
+    # The skill is read whole at the start of every task: detail goes to the references.
+    assert len(read("SKILL.md").splitlines()) <= 120 and len(read("SKILL.md").encode()) <= 25_000
+    assert len(ref("baseline-v1").splitlines()) <= 250
 
 def test_the_worked_card_and_index_pass_the_check():
     assert check_card(fenced(ref("baseline-v1"), "card-example"), CARD_NAME) == []
@@ -344,7 +346,7 @@ def test_migrate_legacy_goes_by_a_pages_state_not_by_look_at():
     assert c.look_at == [1, 2] and [p.state for p in c.text_copy.pages] == ["text", "unreadable"]
     rule = next(line for line in ref("migrate-legacy").splitlines() if line.startswith("3. "))
     assert "lists the pages that have none" not in rule
-    for words in ("`unreadable`", "`scan`", "`look_at`", "`[p.N]` keeps the PDF's own text"):
+    for words in ("`unreadable`", "`scan`", "`look_at`", "`[p.N]` has the PDF's own text"):
         assert words in rule, words
 
 
@@ -354,3 +356,234 @@ def test_readme_names_every_tool_and_the_limits():
         assert f"`{tool}`" in readme, tool
     for phrase in ("amd64", "AGPL-3.0-or-later", "not legal advice", "Google Drive plugin", "`edit`"):
         assert phrase in readme, phrase
+
+
+# --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
+
+_TEXT_LINE = "Text of 2026-12-16 (plugin 0.1.1)"
+
+
+def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
+    assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
+    manifest = json.loads((_SKILL.parent.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert f"(plugin {manifest['version']})" in _TEXT_LINE
+    assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
+    changelog = ref("changelog")
+    assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
+    assert "## Upgrading an archive to the text of 2026-12-16" in changelog
+    # The upgrade, in the design's terms: the exception for reasons 4 to 8 and pages left out on purpose.
+    for words in ("reasons 4 to 8 or in `small_images`", "a page left out on purpose", "`source_sha256`",
+                  "is reported, not compared with another file", "`_archive/baseline-v1.md` is replaced last",
+                  "Line 3 of the GUIDE does not change"):
+        assert words in changelog, words
+    root = next(line for line in ref("baseline-v1").splitlines() if line.startswith("| `_archive/baseline-v1.md` |"))
+    assert "again when the plugin's text carries a later date" in root
+
+
+def test_the_reasons_the_texts_name_are_the_converters_in_its_order():
+    import pdf_text
+    baseline = ref("baseline-v1")
+    numbered = [line for line in baseline.splitlines() if re.match(r"[1-8]\. `", line)]
+    assert [re.match(r"\d\. `([^`]+)`", line).group(1) for line in numbered] == list(pdf_text.REASONS)
+    # Every reason quoted anywhere is one the converter gives, as it gives it.
+    everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
+    for quoted in re.findall(r"`([a-z][^`]*: [^`]+)`", everything):
+        if quoted.split(":")[0] in {r.split(":")[0] for r in pdf_text.REASONS}:
+            assert quoted in pdf_text.REASONS, quoted
+    for name in ("`why`", "`small_images`", "`part`"):
+        assert name in read("SKILL.md") and name in baseline, name
+
+
+def test_the_baseline_names_the_three_index_warnings_check_gives():
+    worked = fenced(ref("baseline-v1"), "index-example")
+    lines = worked.split("\n")
+    separator = lines.index("|---|---|---|---|---|---|---|")
+    last = max(n for n, line in enumerate(lines) if line.startswith("| th-"))
+    cases = {
+        "indented_line": lines[:last] + ["    " + lines[last]] + lines[last + 1:],
+        "repeated_separator": lines[:separator + 1] + [lines[separator]] + lines[separator + 1:],
+        "row_without_pipe": lines + ["th-000001 | 2026-01-01 | A | contract | final | B | a.pdf |"],
+    }
+    check = ref("baseline-v1")[ref("baseline-v1").index("## What `check` reports"):]
+    for code, text in cases.items():
+        assert [f.code.split(":")[0] for f in check_index("\n".join(text)) if f.level == "warning"] == [code], code
+        assert f"`{code}`" in check, code
+    assert "measured without the `## History` section" in check
+
+
+def test_the_worked_card_models_what_a_card_may_say():
+    worked = fenced(ref("baseline-v1"), "card-example")
+    assert check_card(worked, CARD_NAME) == []
+    summary = worked.split("## Summary\n\n")[1].split("## History")[0]
+    assert 40 <= len(summary.split()) <= 150
+    assert "On the signature page (p.12):" in summary and "(from the covering e-mail)" in summary
+    assert "The card's date is the later signing date." in summary
+    assert 'filed_by: "specialist:law"' in worked
+    baseline = ref("baseline-v1")
+    rules = baseline[baseline.index("### What a card may say"):baseline.index("<!-- card-example -->")]
+    for n, start in enumerate(("**Signatures come from the page image.**", "**Parties come from", "**The date is the day",
+                               "**Operative terms", "**A number is written", "**What comes from outside",
+                               "**`superseded` and its successor.**", "**\"Not held\" goes stale.**",
+                               "**A filing ends with a re-read.**"), start=1):
+        assert f"\n{n}. {start}" in rules, start
+    assert "40 to 150 words" in baseline and "60 to 150" not in baseline
+    assert "fill `replaced_by`" not in baseline
+    assert "`Shared: the same file is record {id} in the archive {name}.`" in baseline
+
+
+def test_no_text_lets_a_machines_reading_stand_as_a_page():
+    everything = "".join(ref(n) for n in references.NAMES) + read("SKILL.md")
+    for gone in ("scanner's hidden text layer that you compared", "write the legacy copy's text",
+                 "compare the scanner's text", "pages are reused"):
+        assert gone not in everything, gone
+    baseline = ref("baseline-v1")
+    assert "**A text copy never holds a machine's reading of a page image**" in baseline
+    assert "**The image is the authority, also on a text page.**" in baseline
+    assert "`pdf_to_text` never gives this state" in baseline
+    assert "Same bytes, same text" in baseline
+    pages = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Pages.**"))
+    assert "`pdf_to_text` never marks a page `scan`" in pages and "Never write a machine's reading" in pages
+
+
+def test_a_restricted_record_goes_before_quotation_and_the_template_carries_the_default():
+    skill = read("SKILL.md")
+    restricted = skill.index("**A restricted record's personal details stay with its owner.**")
+    assert restricted < skill.index("Where the exact words carry legal weight")
+    assert "except from a restricted record when the answer goes to someone else" in skill
+    rule = next(line for line in skill.splitlines() if "personal details stay with its owner" in line)
+    for words in ("through the agent that asked on their behalf", "do not quote it",
+                  "never give a personal detail of a kind the GUIDE's rule for restricted records covers",
+                  "or the card's Summary names",
+                  "where you cannot tell, it is someone else"):
+        assert words in rule, words
+    template = ref("guide-template")
+    for words in ("- Restricted records (the default", "One exception, which overrides the sentence before it",
+                  "by kind, never the value", "[number left out]"):
+        assert words in template, words
+    assert "restricted" in ref("define-archive")
+
+
+def test_the_keeper_is_named_by_name_and_role():
+    assert "Sam (specialist:law)" in ref("guide-template")
+    assert "`Keeper: Sam (specialist:law)`" in read("SKILL.md")
+    everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
+    assert "| keeper |" not in everything and 'filed_by: "keeper"' not in everything
+
+
+def test_a_hash_hit_is_placed_by_a_search_limited_to_the_archive_not_by_walking_folders():
+    # Drive's folder tree stops at 500 folders with no next page; a search under the root has no such limit.
+    shared = next(line for line in ref("baseline-v1").splitlines() if line.startswith("**Shared documents.**"))
+    look = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Look before you file.**"))
+    for text in (shared, look):
+        assert "`fullText contains '{sha256}' and '{root id}' in ancestors`" in text
+        assert "get_folder_tree" not in text and "nextPageToken" in text
+        assert "not treated as a sister's" in text
+    upgrade = ref("changelog")
+    assert "Work from the cards, and find them in two ways" in upgrade and "`'{root id}' in ancestors and title = '_records'`" in upgrade
+    assert "one that cannot be found in this archive keeps the upgrade open" in upgrade and "take them out" in upgrade
+    assert "The new run never gives `scan`, so it says nothing about a stored `scan` page" in upgrade
+    assert "Either way the stored text goes" in upgrade and "only an `original` entry must record its hash" in upgrade
+    for text in (shared, look):
+        assert "text copy" in text and "interrupted" in text
+
+
+def test_the_upgrade_replaces_the_baseline_copy_only_when_nothing_is_open_and_names_the_keepers_version():
+    upgrade = ref("changelog")
+    for words in ("is replaced last, and only when nothing is open", "the old copy stays",
+                  "the archive's keeper must run plugin 0.1.1 or later", "must not file into it"):
+        assert words in upgrade, words
+    readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "The agent that keeps an archive runs plugin 0.1.1 or later" in readme
+
+
+def test_the_upgrade_leaves_legacy_dumps_alone_and_applies_the_restricted_rule_to_filed_records():
+    upgrade = ref("changelog")
+    for words in ('An entry with `text_status` "none" is a dump kept from a legacy archive', "finish that filing first",
+                  "does not hold the upgrade up", "also covers the records already filed",
+                  "a record you did not open was not searched"):
+        assert words in upgrade, words
+    described = archive_server.set_page_text.__doc__
+    assert "left out on purpose" in described and "also a text the PDF gave" in described
+
+
+def test_the_re_read_corrects_the_text_copy_and_the_names_too():
+    rule = next(line for line in ref("baseline-v1").splitlines() if line.startswith("9. **A filing ends with a re-read.**"))
+    for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the text entry's `text_status` as the last `set_page_text` returned it",
+                  "A corrected `date` changes everything the filing took from it", "lock it again",
+                  "the original moves to that year's folder where the section has year folders",
+                  "its row moves to that year's table where the index has year tables; otherwise the row is replaced where it stands"):
+        assert words in rule, words
+    step = next(line for line in read("SKILL.md").splitlines() if line.startswith("5. **Tell the operator"))
+    assert "on the stored card and in the stored text copy" in step and "rule 9" in step
+    assert "names every kind of such detail the pass showed" in ref("changelog")
+
+
+def test_the_upgrade_reads_a_page_that_was_never_read():
+    assert "Under reason 1 the page was never read: read it and write it as at any filing" in ref("changelog")
+    assert "a blank page as `(blank page)`" in ref("changelog")
+
+
+def test_a_page_that_stays_unreadable_is_named_wherever_scan_is_told():
+    assert 'Two pages stay "unreadable" instead' in archive_server.pdf_to_text.__doc__
+    reason = next(line for line in ref("baseline-v1").splitlines() if line.startswith("1. `not read yet: read it from the image`"))
+    assert "it stays `unreadable` only where you cannot read the image or the page is not to be copied" in reason
+    assert "the upgrade stays open until the card is recovered or the row is shown to be stale" in ref("changelog")
+
+
+def test_every_place_that_tells_a_page_to_be_written_scan_names_the_pages_that_stay_unreadable():
+    # One rule, said in six places: wherever a page is told to be read and written `scan`, the two
+    # that stay `unreadable` (image cannot be read; not to be copied) are within reach of the sentence.
+    upgrade = ref("changelog")
+    assert "the first that fits a page decides it" in upgrade and "It stays left out" in upgrade
+    assert "left out before that line was asked for" in upgrade
+    rule = next(line for line in ref("migrate-legacy").splitlines() if line.startswith("3. "))
+    assert "it stays `unreadable` where you cannot read its image or where it is not to be copied" in rule
+    pages = next(line for line in read("SKILL.md").splitlines() if line.lstrip().startswith("- **Pages.**"))
+    assert "A page stays `unreadable` only where you cannot read its image, or where the GUIDE or the operator says" in pages
+    marker = next(line for line in ref("baseline-v1").splitlines() if line.startswith("- `[p.N | unreadable]`"))
+    assert "It stays `unreadable` only if you could not read the image, with one exception" in marker
+
+
+def test_a_search_for_the_archives_own_files_names_the_archive():
+    # A record id is not unique across archives, so no text tells an agent to look for a card, a text
+    # copy or an original by name or hash without the archive's root: the one wider search is the
+    # second of "Shared documents", which is there to find a card somewhere else.
+    base = ref("baseline-v1")
+    assert "**A search for the archive's own files names the archive.**" in base
+    assert "is missing, not absent" in base
+    assert "add `and '{root id}' in ancestors` to these two: another archive can hold the same id" in read("SKILL.md")
+    upgrade = ref("changelog")
+    assert "`title contains '{id}' and '{root id}' in ancestors`" in upgrade
+    assert "title contains '{id}'`)" not in upgrade
+
+
+def test_the_upgrade_agreement_covers_what_the_page_review_finds():
+    upgrade = ref("changelog")
+    assert "the agreement also covers every record whose pages, read in this pass, show such a detail" in upgrade
+    assert "without a second question, and the report that ends the upgrade (step 5) lists them" in upgrade
+    assert "which records became restricted in the pass, and what is still open" in upgrade
+    assert 'is made with `orderBy` "modifiedTime desc"' in ref("baseline-v1")
+
+
+def test_the_conversion_tool_explains_hidden_text_without_a_picture():
+    doc = " ".join(archive_server.pdf_to_text.__doc__.split())
+    assert "some of its text is hidden (drawn invisibly, with or without a picture on the page)" in doc
+    assert "at least half of it lies under a picture drawn after it" in doc
+    assert "any hidden glyph, with or without a picture on the page" in ref("baseline-v1")
+    assert "stored with a picture of the page" not in ref("baseline-v1") + ref("changelog")
+
+
+def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
+    # One fact, said in five places for five readers: hidden text (with or without a picture), or at
+    # least half of the text under a picture. No place says "most", and none ties it to a picture alone.
+    places = {
+        "tool": " ".join(archive_server.pdf_to_text.__doc__.split()),
+        "skill": read("SKILL.md"),
+        "baseline": ref("baseline-v1"),
+        "changelog": ref("changelog"),
+        "readme": (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8"),
+    }
+    for name, text in places.items():
+        assert "at least half" in text and "hidden" in text, name
+        for wrong in ("most of its text", "most of it lies", "stored with a picture", "stored with the picture"):
+            assert wrong not in text, (name, wrong)

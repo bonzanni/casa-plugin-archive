@@ -170,9 +170,11 @@ def _reply(data: dict) -> str:
 @_tool
 def read_reference(name: str) -> str:
     """Read one of the archive skill's reference files, by name. Use it when the
-    skill tells you to open a reference: the full baseline rules, how to define a
-    new archive, the GUIDE.md and README.md templates, the baseline changelog, or
-    how to convert a legacy archive.
+    skill tells you to open a reference: the full baseline rules (their text is
+    dated), how to define a new archive, the GUIDE.md and README.md templates,
+    the baseline changelog (what each revision of the text changed, and what to
+    do in an archive filed under an earlier text), or how to convert a legacy
+    archive.
 
     Arguments:
     - name: one of "baseline-v1", "define-archive", "guide-template",
@@ -212,22 +214,48 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
     - pages: how many pages the PDF has.
     - sha256 and bytes: the PDF's SHA-256 hash and its size in bytes.
     - text_status: "text-layer" (every page has text from the PDF itself), "scan"
-      (some page is marked as read from an image) or "partial" (some page has no
-      text yet and is marked unreadable).
-    - look_at: page numbers worth looking at with page_image: pages with no
-      text; scans (a page that is mostly an image, or whose text is a scanner's
-      invisible layer), which are marked "scan"; and pages still marked as text
-      that carry a sizeable image (it may hold words the text lacks), form
-      fields (not every choice reaches the text) or a mark or note added to the
-      page (a pen mark is not in the text), that the PDF stores rotated (a table
-      on such a page can come out in the wrong order), or that the PDF library
-      could not read cleanly. A hint, not a complete list: a page not on it can
-      still show something its text lacks, such as a mark drawn into the page
-      itself, so also look at a page whose text reads oddly.
+      (some page is marked as read from its image) or "partial" (some page is
+      marked unreadable: not read yet). This tool never marks a page "scan":
+      only set_page_text does, once you have read the page from its image.
+    - look_at: page numbers worth looking at with page_image: every page in why.
+    - why: why each of those pages is listed, as a list of {"reason", "pages"};
+      a page is under every reason that applies, and a reason with no page is
+      left out. The reasons, in this order:
+      "not read yet: read it from the image": the page is marked unreadable. It
+      has no text; or some of its text is hidden (drawn invisibly, with or
+      without a picture on the page) or at least half of it lies under a
+      picture drawn after it, either of which is how a scanner stores its own
+      reading, so none of the page's text is kept; or it is mostly a picture
+      with a few words of its own, which are kept and are not the whole page.
+      "an image is drawn over part of the text: go by the image": a signature,
+      a stamp or a pasted picture lies over part of the text, which may hold
+      words the page does not show.
+      "the text reads oddly": words run together, or characters stand for
+      glyphs the PDF does not name. The text is kept as it is.
+      "an image over part of the page may hold words the text lacks".
+      "form fields: a choice may show only on the page": not every choice
+      reaches the text.
+      "a mark or note was added to the page": a pen mark is not in the text.
+      "stored rotated: a table may read out of order".
+      "the PDF library could not read it cleanly".
+    - small_images: pages not on look_at that carry a small image: a logo, a
+      signature, a stamp, a pasted clipping. Look at enough of them to know what
+      the images are: a letterhead on every page needs one look; a signature, a
+      stamp or a clipping needs its page looked at, and a clipping with words
+      makes the page one to write out.
 
-    It does not read scanned pages: it has no OCR. For each page in look_at, look
-    at it with page_image and write what you read with set_page_text. It never
-    changes the PDF.
+    Both lists are hints. A hint, not a complete list: a page on neither can
+    still show something its text lacks, such as a mark drawn into the page
+    itself, so also look at a page whose text reads oddly to you. The image is
+    the authority, also on a page with text.
+
+    It does not read pages for you: it has no OCR. Look at each page in look_at
+    with page_image; where it is not read yet, or the image shows words the text
+    lacks or lacks words the text has, write the page as the image shows it
+    with set_page_text, state "scan". Two pages stay "unreadable" instead: one
+    whose image you cannot read, and one the archive's GUIDE or the operator
+    says is not to be copied (set_page_text says what its text then is). It
+    never changes the PDF.
     """
     with _plainly():
         pdf = _take(handoff_path)
@@ -241,15 +269,18 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
             "bytes": converted.size,
             "text_status": converted.text_copy.header["text_status"],
             "look_at": converted.look_at,
+            "why": converted.why,
+            "small_images": converted.small_images,
         })
 
 
 @_tool
-def page_image(pdf_path: str, page: int, text_path: str | None = None) -> list:
+def page_image(pdf_path: str, page: int, text_path: str | None = None, part: str | None = None) -> list:
     """Show one page of a PDF as an image, as a person would see it (stamps,
-    handwriting and annotations included). Use it to read a scanned page, to
-    check a page pdf_to_text listed in look_at, or to look at the page an answer
-    rests on before relying on it.
+    handwriting and annotations included; a note added to the page shows as its
+    icon, not always with its words). Use it to read a page that is not
+    read yet, to check a page pdf_to_text listed in look_at or small_images, or
+    to look at the page an answer rests on before relying on it.
 
     Arguments:
     - pdf_path: the PDF's path in the handoff folder, as another tool returned it
@@ -257,16 +288,24 @@ def page_image(pdf_path: str, page: int, text_path: str | None = None) -> list:
     - page: the page number, counting from 1.
     - text_path: optional; the handoff path of that PDF's text copy (from
       pdf_to_text or set_page_text). Give it to compare the image with the text.
+    - part: optional; "top" or "bottom" shows that half of the page (the two
+      halves share a tenth of the page's height), usually at a higher resolution
+      (a half is no finer where the whole page already reaches the width limit). Use it
+      for small print, and to read a figure the second time. Leave it out for
+      the whole page.
 
-    Returns the page as a PNG image; with text_path, also that page's marker line
-    (such as "[p.3 | scan]") and its text exactly as they stand in the text copy.
+    Returns the page as an image, as large as you can take one in: the whole
+    page at up to 200 dpi, a half at up to 300 dpi. It is a PNG, or a JPEG where
+    a PNG would be too large. With text_path, also that page's marker line
+    (such as "[p.3 | scan]") and the whole page's text exactly as they stand in
+    the text copy. Any other part is refused.
 
     It does not read the image for you and never changes anything: to put your
     reading into the text copy, call set_page_text.
     """
     with _plainly():
-        png = _pdf(pdf_text.render_page, _take(pdf_path), page)
-        out = [Image(data=png, format="png")]
+        data, kind = _pdf(pdf_text.render_page, _take(pdf_path), page, part)
+        out = [Image(data=data, format=kind)]
         if text_path is not None:
             _, tc = _read_copy(text_path)
             one = textcopy.TextCopy(tc.header, [_require_page(tc, page)])
@@ -282,7 +321,8 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
     to the handoff folder and returns its path; the one you passed is left as it
     was, so always continue with the path this returns.
 
-    1. Write your reading of one page: pass page, text and state.
+    1. Write one page as you read it from its image, or leave out a page that
+       is not to be copied: pass page, text and state.
     2. Give the text copy its final record: pass record_id and source_path (after
        you have decided the record's id and filed the original).
     Any other combination is refused.
@@ -291,10 +331,16 @@ def set_page_text(text_path: str, page: int | None = None, text: str | None = No
     - text_path: the handoff path of the text copy, as pdf_to_text or an earlier
       set_page_text returned it.
     - page: the page number, counting from 1.
-    - text: the page's text as you read it from page_image; it replaces the
-      page's text. May be empty for an unreadable page.
-    - state: "scan" when you read the page from its image, or "unreadable" when
-      you could not read it.
+    - text: the page's words as you read them from page_image, the whole page;
+      it replaces the page's text, also a text the PDF gave. May be empty for an
+      unreadable page. For a page that the archive's GUIDE or the operator says
+      is not to be copied (a passport copy inside a file): one line in square
+      brackets saying what the page shows and why it was not copied.
+    - state: "scan": you read this page from its image (never a machine's
+      reading: not a scanner's text layer, not OCR, not Drive's reading of the
+      PDF). "unreadable": you could not read the page from its image (text is
+      then empty or incomplete), or the page is left out on purpose and text is
+      its bracketed line.
     - record_id: the record's final id; written into the text copy's header.
     - source_path: the original's final path in the archive (for example
       "30-Tax/2025/2025-03-12_aanslag_th-7c21e4.pdf"); written into the header,
@@ -355,10 +401,14 @@ def check(text: str, file_name: str | None = None) -> str:
     and no YAML anchor or alias is used, required fields are present, each field
     has its shape (one value, or a list of values), every file entry has a role
     and a path that ends in the file's name, vocabulary values are valid, the id
-    is well formed and matches the file name, and the card's size. For an index:
-    the header row with its separator line, row and size limits, broken cells,
-    duplicate ids. Backslash escapes that Google Docs adds are read as the
-    character they escape.
+    is well formed and matches the file name, and the card's size without its
+    History (a warning). For an index: the header row with its separator line,
+    row and size limits, broken cells, duplicate ids, a stale record count (a
+    warning), and lines Markdown shows otherwise than they are read (warnings):
+    a table line indented with a tab or four spaces, a second separator line
+    directly under the first, and a row under the table without its opening |.
+    Backslash escapes that Google Docs adds are read as the character they
+    escape.
 
     Arguments:
     - text: the full text of the card or the INDEX.md.
@@ -396,7 +446,8 @@ def index_row(card: str) -> str:
     add or update a row, so the row always says exactly what the card says.
 
     Arguments:
-    - card: the full text of the record card.
+    - card: the whole card text, the yaml header and the body under it, as it
+      is or will be stored; not the header alone.
 
     Returns the row as one line of plain text, ready to put in the INDEX.md
     table. A card with problems has no row: the refusal names the problems; run

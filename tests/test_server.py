@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import datetime
 import hashlib
 import inspect
@@ -15,7 +16,7 @@ import casa_handoff
 import index
 import pdf_text
 from archive_server import check, index_row, page_image, pdf_to_text, read_reference, set_page_text
-from fixtures import card, index_with, scan_pdf, text_pdf
+from fixtures import card, index_with, noise_pdf, scan_pdf, text_pdf
 from mcp.server.mcpserver.exceptions import ToolError
 from textcopy import parse
 
@@ -151,6 +152,30 @@ def test_the_pdf_to_text_description_names_added_marks_and_rotated_pages_and_say
         assert words in text, words
 
 
+def _description(fn) -> str:
+    return " ".join(inspect.getdoc(fn).split())
+
+
+def test_the_set_page_text_description_says_what_scan_means():
+    text = _description(set_page_text)
+    assert '"scan": you read this page from its image' in text
+    assert "never a machine's reading" in text
+
+
+def test_the_index_row_description_takes_the_whole_card():
+    assert "the whole card text" in _description(index_row)
+
+
+def test_the_check_description_names_the_history_and_the_index_warnings():
+    text = _description(check)
+    for words in ("without its History", "indented", "a second separator line", "without its opening |"):
+        assert words in text, words
+
+
+def test_the_read_reference_description_names_the_dated_baseline_text():
+    assert "what to do in an archive filed under an earlier text" in _description(read_reference)
+
+
 def test_every_description_names_each_parameter():
     served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
     for fn in TOOLS:
@@ -160,6 +185,22 @@ def test_every_description_names_each_parameter():
 
 
 # --- pdf_to_text -----------------------------------------------------------------
+
+def test_pdf_to_text_says_why_each_page_is_worth_a_look_and_lists_small_images(handoff):
+    r = json.loads(pdf_to_text(put(handoff, "scan.pdf", scan_pdf(pages=2)), "th-1", "x.pdf"))
+    assert r["look_at"] == [1, 2] and r["small_images"] == []
+    assert r["why"] == [{"reason": "not read yet: read it from the image", "pages": [1, 2]},
+                        {"reason": "an image over part of the page may hold words the text lacks", "pages": [1, 2]}]
+    r = json.loads(pdf_to_text(put(handoff, "plain.pdf", text_pdf(["a"])), "th-1", "x.pdf"))
+    assert r["look_at"] == [] and r["why"] == [] and r["small_images"] == []
+    assert list(r) == ["text_path", "pages", "sha256", "bytes", "text_status", "look_at", "why", "small_images"]
+
+
+def test_the_pdf_to_text_description_explains_why_and_small_images():
+    text = " ".join(inspect.getdoc(pdf_to_text).split())
+    for words in ("why", "small_images", "read it from the image", "go by the image", "a logo"):
+        assert words in text, words
+
 
 def test_pdf_to_text_reports_the_original_and_dates_the_copy(handoff):
     data = text_pdf(["Huurovereenkomst", "Bijlage"])
@@ -231,6 +272,28 @@ def test_page_image_is_served_as_image_then_text(handoff):
         "page_image", {"pdf_path": pdf, "page": 1, "text_path": path})).content
     assert [c.type for c in content] == ["image", "text"]
     assert content[0].mime_type == "image/png"
+
+
+def test_page_image_shows_half_a_page_with_part(handoff):
+    pdf = put(handoff, "doc.pdf", text_pdf(["Eerste pagina"]))
+    path = json.loads(pdf_to_text(pdf, "th-1", "doc.pdf"))["text_path"]
+    whole, top = page_image(pdf, 1), page_image(pdf, 1, path, part="top")
+    assert top[1] == "[p.1]\n\nEerste pagina"
+    assert top[0].data != whole[0].data and top[0].data.startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize("part", ["middle", "TOP", ""])
+def test_page_image_refuses_any_other_part_with_a_sentence(handoff, part):
+    with pytest.raises(ToolError) as e:
+        page_image(put(handoff, "doc.pdf", text_pdf(["a"])), 1, part=part)
+    assert one_sentence(str(e.value)) == 'Part must be "top" or "bottom", or left out for the whole page.'
+
+
+def test_page_image_serves_the_image_under_the_type_it_has(handoff):
+    pdf = put(handoff, "noise.pdf", noise_pdf())
+    content = asyncio.run(archive_server.mcp.call_tool("page_image", {"pdf_path": pdf, "page": 1})).content
+    assert content[0].mime_type == "image/jpeg"
+    assert len(base64.b64decode(content[0].data)) <= 3_500_000
 
 
 # --- set_page_text -----------------------------------------------------------------

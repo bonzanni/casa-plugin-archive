@@ -104,7 +104,8 @@ def test_the_header_row_needs_its_separator_line_directly_under_it(change):
 def test_a_separator_whose_first_pipe_was_mistyped_is_no_separator():
     # "l---|---|..." where the first "|" belongs: Markdown shows no table at all.
     found = check_index(index_with(rows=3).replace(SEPARATOR, "l" + SEPARATOR[1:]))
-    assert [f.code for f in found] == ["no_header_row", "broken_row:7"] and {f.level for f in found} == {"problem"}
+    assert [(f.level, f.code) for f in found] == [("problem", "no_header_row"), ("problem", "broken_row:7"),
+                                                  ("warning", "row_without_pipe:6")]   # and it says how to mend it
 
 
 def test_rows_parted_from_their_table_by_a_blank_line_are_reported_once():
@@ -212,3 +213,84 @@ def test_too_big_measures_the_stored_bytes_not_the_text_after_escapes():
 def test_the_no_title_message_uses_the_skills_placeholder_notation():
     message = check_index(index_with(rows=2).replace("# 50-Contracts", "50-Contracts", 1))[0].message
     assert "# {folder name}" in message and "<" not in message
+
+
+# --- warnings about lines Markdown shows otherwise than check reads them ------
+
+def levels(text):
+    return [(f.level, f.code) for f in check_index(text)]
+
+
+@pytest.mark.parametrize("indent", ["    ", "\t", "     ", "  \t"])
+def test_a_table_line_indented_like_code_is_a_warning(indent):
+    lines = index_with(rows=3).split("\n")
+    lines[7] = indent + lines[7]
+    found = check_index("\n".join(lines))
+    assert [(f.level, f.code) for f in found] == [("warning", "indented_line:8")]
+    assert "line 8" in found[0].message and "code" in found[0].message
+
+
+@pytest.mark.parametrize("indent", [" ", "  ", "   "])
+def test_up_to_three_spaces_before_a_table_line_are_fine(indent):
+    lines = index_with(rows=3).split("\n")
+    lines[7] = indent + lines[7]
+    assert levels("\n".join(lines)) == []
+
+
+def test_an_indented_run_of_table_lines_is_one_warning():
+    lines = index_with(rows=3).split("\n")
+    for n in range(4, 9):
+        lines[n] = "    " + lines[n]                       # header, separator and rows
+    assert levels("\n".join(lines)) == [("warning", "indented_line:5")]
+
+
+def test_a_separator_line_directly_under_another_is_a_warning():
+    text = index_with(rows=3).replace(SEPARATOR, SEPARATOR + "\n" + SEPARATOR, 1)
+    found = check_index(text)
+    assert [(f.level, f.code) for f in found] == [("warning", "repeated_separator:7")]
+    assert "line 7" in found[0].message
+
+
+def test_a_separator_line_between_rows_is_not_a_repeated_one():
+    lines = index_with(rows=3).split("\n")
+    lines.insert(8, SEPARATOR)
+    assert [code for level, code in levels("\n".join(lines)) if level == "problem"] == []
+    assert ("warning", "repeated_separator:9") not in levels("\n".join(lines))
+
+
+@pytest.mark.parametrize("row", [
+    "th-000004 | 2026-06-30 | Agreement 4 | contract | final | Test Holding B.V. | agreement-4.pdf |",
+    "th-000004 | 2026-06-30 | Agreement 4 | contract | final | Test Holding B.V. | agreement-4.pdf",
+], ids=["closing-pipe", "no-closing-pipe"])
+def test_a_row_without_its_opening_pipe_under_the_table_is_a_warning(row):
+    for apart in ("", "\n"):                               # directly under the table, or a blank line further
+        text = index_with(rows=3).rstrip("\n") + "\n" + apart + row + "\n"
+        found = check_index(text)
+        line = 10 + bool(apart)
+        assert [(f.level, f.code) for f in found] == [("warning", f"row_without_pipe:{line}")], apart
+        assert f"line {line}" in found[0].message
+
+
+@pytest.mark.parametrize("line", [
+    "A note: the 2019 papers are in the safe.",
+    "th-000004 | contract | final | agreement-4.pdf |",           # five pipes
+    "## 2027",
+    "→ see also 10-Corporate",
+    "<!-- kept | by hand | below -->",                              # four pipes
+], ids=["note", "five-pipes", "heading", "see-also", "comment"])
+def test_any_other_line_outside_the_table_stays_accepted_without_comment(line):
+    assert levels(index_with(rows=3).rstrip("\n") + "\n\n" + line + "\n") == []
+
+
+def test_six_pipes_above_the_table_are_not_a_row():
+    text = index_with(rows=3).replace("Generated from", "a | b | c | d | e | f | g\n\nGenerated from", 1)
+    assert levels(text) == []
+
+
+def test_the_new_warnings_are_never_problems():
+    lines = index_with(rows=3).split("\n")
+    lines[7] = "\t" + lines[7]
+    text = "\n".join(lines).replace(SEPARATOR, SEPARATOR + "\n" + SEPARATOR, 1)
+    text = text.rstrip("\n") + "\nth-000009 | 2026-06-30 | A | contract | final | B | c.pdf |\n"
+    assert {level for level, _ in levels(text)} == {"warning"}
+    assert sorted(code.split(":")[0] for _, code in levels(text)) == ["indented_line", "repeated_separator", "row_without_pipe"]

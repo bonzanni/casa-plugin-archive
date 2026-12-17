@@ -2,9 +2,11 @@
 
 ``index_row`` renders one record card as one INDEX.md row, the same way
 every time. ``check_index`` reports the mechanical limits of an INDEX.md
-text; everything it finds is a problem except a stale record count, which is
-a warning. Neither rewrites anything or judges meaning: a row says what the
-card says.
+text; everything it finds is a problem except a stale record count and a line
+Markdown shows otherwise than it is read here (indented like code, a second
+separator line, a row without its opening pipe), which are warnings: v0.1.0
+accepted those, and an archive that exists may hold them. Neither rewrites
+anything or judges meaning: a row says what the card says.
 """
 
 from __future__ import annotations
@@ -78,6 +80,12 @@ def _is_separator(line: str) -> bool:
     return bool(cells) and all(_SEPARATOR_CELL.fullmatch(c) for c in cells)
 
 
+def _indented(line: str) -> bool:
+    """A tab or four spaces before the line: Markdown shows it as code."""
+    lead = line[:len(line) - len(line.lstrip(" \t"))]
+    return "\t" in lead or len(lead) >= 4
+
+
 def check_index(text: str) -> list[Finding]:
     """Mechanical problems and warnings of an INDEX.md text, in a stable order."""
     if isinstance(text, (bytes, bytearray)):
@@ -107,6 +115,23 @@ def check_index(text: str) -> list[Finding]:
     if not any(l.strip() == HEADER_ROW for l in lines):
         out.append(problem("no_header_row", f"missing the table header row: {HEADER_ROW}"))
 
+    # Lines Markdown shows otherwise than they are read here: worth a look, never refused.
+    notes: list[Finding] = []
+    indented_run = after_separator = seen_table = False
+
+    def table_line(number: int, line: str, separator: bool) -> None:
+        nonlocal indented_run, after_separator, seen_table
+        if _indented(line) and not indented_run:  # a run of indented lines is one finding
+            notes.append(Finding("warning", f"indented_line:{number}",
+                                 f"line {number}: a tab or four spaces before a table line make Markdown show "
+                                 "it as code, not as part of the table: remove them"))
+        indented_run = _indented(line)
+        if separator and after_separator:
+            notes.append(Finding("warning", f"repeated_separator:{number}",
+                                 f"line {number}: a second separator line directly under the first shows as a "
+                                 "row of dashes: remove it"))
+        after_separator, seen_table = separator, True
+
     # The records table is one block: header row, separator line, rows, with nothing between.
     records = see_also = 0
     ids: dict[str, int] = {}
@@ -114,17 +139,24 @@ def check_index(text: str) -> list[Finding]:
     numbered = iter(enumerate(lines, start=1))
     for number, line in numbered:
         if line.strip() == HEADER_ROW:
+            table_line(number, line, False)
             under = lines[number] if number < len(lines) else ""
             if not (_is_separator(under) and len(_cells(under)) == _COLUMNS):
                 out.append(problem("no_header_row", f"line {number}: directly under the header row there must be "
                                                     "the separator line |---|---|---|---|---|---|---|"))
             if _is_separator(under):
                 next(numbered)  # of any width, it is this header's separator and no row
+                table_line(number + 1, under, True)
             in_table = True
         elif not line.lstrip().startswith("|"):
-            in_table = False
+            in_table = indented_run = after_separator = False
             see_also += line.startswith(_SEE_ALSO)
+            if seen_table and line.count("|") >= 6:
+                notes.append(Finding("warning", f"row_without_pipe:{number}",
+                                     f"line {number}: this looks like a row without its opening |, so it is not "
+                                     "read as a record: start it with |"))
         else:
+            table_line(number, line, _is_separator(line))
             records += not _is_separator(line)  # a stray separator line is no record
             cells = _cells(line)
             if in_table and cells is not None and len(cells) == _COLUMNS:
@@ -138,6 +170,7 @@ def check_index(text: str) -> list[Finding]:
 
     out.extend(problem(f"duplicate_id:{id_}", f"the id {id_} appears in {n} rows")
                for id_, n in ids.items() if n > 1)
+    out.extend(notes)
 
     if stated is not None and stated != records:
         # A filing adds one row in one edit; the generated line is brought up
