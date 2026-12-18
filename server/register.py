@@ -321,7 +321,7 @@ def change_keeper(keeper_role, keeper_name, archive, state) -> dict:
         _limit("keeper_name", keeper_name, AGENT_NAME_MAX)
         _limit("archive", archive, ARCHIVE_NAME_MAX)
         if data is None:
-            return _start(folder, changed=[], first=None)
+            return _start(folder, changed=[], first=None, next=None)
 
         if name_key(archive) == "all":
             candidates = [a for a in data["archives"] if a["status"] == "active"]
@@ -348,4 +348,6 @@ def change_keeper(keeper_role, keeper_name, archive, state) -> dict:
                     first="In each archive, run the tidy-up listing without rebuilding any index and finish "
                           "what it lists before your first filing, then run the whole tidy-up including the "
                           "rebuild at the start of your next session there.",
+                    next=f"If you are not {keeper_role}, tell {keeper_name} now that it keeps every archive in "
+                         f"`changed` and pass `first` on to it; if you are, do `first` in every one of them yourself.",
                     note="The keeper was changed.")

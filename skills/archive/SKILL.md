@@ -24,7 +24,7 @@ On Casa the plugin keeps a register, and this section holds wherever `archives` 
 
 You file in an archive only when `archives`, called just before that filing, names your role as the archive's keeper. Nothing else gives the right to file: not a line in a GUIDE or a README, not what `archives` answered earlier. Reference `register` says what to do otherwise, and when a tool refuses.
 
-You use the archives the register gives you (asked about another, say so, name its keeper and ask the operator whether to add it); when `archives` says you owe the operator two questions, ask them, then `set_access`. A keeper is changed only on the operator's word, in a chat with the operator, with `change_keeper`: once Casa says it was approved, make exactly the same call again.
+You use the archives the register gives you (asked about another, say so, name its keeper and ask the operator whether to add it); when `archives` says you owe the operator two questions, ask them, then `set_access`. A keeper is changed only on the operator's word, in a chat with the operator, with `change_keeper`: once Casa says it was approved, make exactly the same call again. If the operator declines, nothing changed: call `archives` before you say who keeps it.
 
 ## Which rules apply
 

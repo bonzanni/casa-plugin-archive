@@ -277,6 +277,15 @@ def test_change_keeper_tells_the_new_keeper_what_to_do_first(state):
         "rebuild at the start of your next session there.")
 
 
+def test_change_keeper_tells_the_caller_to_hand_the_change_to_the_new_keeper(state):
+    # Live acceptance on casa-test: the caller asked the operator whether to tell the new keeper, and after
+    # `all` told nobody; the answer now says it, and that the new keeper takes over every archive changed.
+    result = change(state)
+    assert sentence(result["next"]) == (
+        f"If you are not {FINANCE}, tell Alex now that it keeps every archive in `changed` and pass `first` on "
+        f"to it; if you are, do `first` in every one of them yourself.")
+
+
 def test_a_retired_archive_changes_keeper_by_name_and_not_by_all(state, tmp_path):
     add(state, **OTHER, status="retired")
     assert change(look(), "all")["changed"] == [NAME]
