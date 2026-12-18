@@ -18,7 +18,7 @@ import pdf_text
 from archive_server import check, index_row, page_image, pdf_to_text, read_reference, set_page_text
 from fixtures import card, index_with, noise_pdf, scan_pdf, text_pdf
 from mcp.server.mcpserver.exceptions import ToolError
-from register_fixtures import START_WORDS, WORDS
+from register_fixtures import START_WORDS, WORDS, checked_bytes
 from textcopy import parse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -501,6 +501,7 @@ def initial(data_folder):
 def listed(initial):
     added = served("register_archive", dict(ADD, state=initial))
     assert added["added"] and added["archive"]["name"] == ARCHIVE
+    assert '"check"' not in json.dumps(added)
     listing = served("archives", CALLER)
     assert [a["name"] for a in listing["archives"]] == [ARCHIVE]
     return listing["state"]
@@ -513,6 +514,7 @@ def test_served_register_round_from_zero_through_change_keeper(listed):
     assert change["changed"] == [ARCHIVE] and change["first"]
     view = served("archives", {"as_role": ACCESS["role"]})
     assert view["archives"][0]["yours"] == "keeper"
+    assert '"check"' not in json.dumps([answer, change, view])
 
 
 def test_served_stale_and_keeper_fixed(initial, listed):
@@ -598,18 +600,18 @@ def test_unexpected_register_exception_is_not_sent_raw(data_folder, monkeypatch)
 
 
 def _damaged_registers():
-    archive = dict(ADD, status="active")
+    archive = dict(ADD, status="active", added="2026-12-21", keeper_since="2026-12-21")
     del archive["as_role"]
     agent = dict(role=ADD["keeper_role"], name="Sam", archives="all")
     valid = dict(register=1, generation="k3f9", revision=1, access_revision=1,
                  archives=[archive], agents=[agent], changes=[])
 
     def case(label, **fields):
-        return pytest.param(json.dumps({**valid, **fields}).encode(), id=label)
+        return pytest.param(checked_bytes({**valid, **fields}), id=label)
 
     for key, wrong in dict(register=True, generation=1, revision=True, access_revision=False,
                            archives={}, agents={}, changes={}).items():
-        yield pytest.param(json.dumps({k: v for k, v in valid.items() if k != key}).encode(),
+        yield pytest.param(checked_bytes({k: v for k, v in valid.items() if k != key}),
                            id=f"missing-{key}")
         yield case(f"wrong-{key}", **{key: wrong})
     yield case("bad-generation", generation="")
@@ -622,7 +624,7 @@ def _damaged_registers():
         ("archives", archive, dict(name=[1, " ", "a" * 61, " All "], storage=["local"],
                                    root_id=[1, " "], prefix=[1, "A", "1a", "a" * 9, "a-"],
                                    keeper_role=[1, " ", "r" * 61], keeper_name=[1, "", "n" * 41],
-                                   status=["paused"]), ["place", "holds", "added", "keeper_since"]),
+                                   status=["paused"], place=[None], holds=[None], added=[None], keeper_since=[None]), []),
         ("agents", agent, dict(role=[1, " ", "r" * 61], name=[1, "", "n" * 41],
                                archives=["ALL", None, [ARCHIVE, 1], [ARCHIVE, "Unknown"], []]), ["set"]),
     ]:
@@ -639,15 +641,18 @@ def _damaged_registers():
     other = dict(archive, name="Other", prefix="ot", root_id="root-2",
                  keeper_role=ACCESS["role"], keeper_name=ACCESS["name"])
     agents = [agent, dict(role=ACCESS["role"], name=ACCESS["name"], archives="all")]
-    yield case("same-folder", archives=[archive, dict(other, root_id=archive["root_id"])], agents=agents)
-    yield case("same-name", archives=[archive, dict(other, name=" test HOLDING bv ", status="retired")], agents=agents)
-    yield case("same-prefix", archives=[archive, dict(other, prefix="th")], agents=agents)
+    yield case("empty-positive-revision", archives=[])
+    yield case("nonempty-zero-revision", revision=0)
+    yield case("revision-below-count", archives=[archive, other], agents=agents)
+    yield case("same-folder", revision=2, archives=[archive, dict(other, root_id=archive["root_id"])], agents=agents)
+    yield case("same-name", revision=2, archives=[archive, dict(other, name=" test HOLDING bv ", status="retired")], agents=agents)
+    yield case("same-prefix", revision=2, archives=[archive, dict(other, prefix="th")], agents=agents)
     yield case("same-role", agents=[agent, agent])
     yield case("long-agent-role", agents=[agent, dict(agent, role="r" * 61)])
     yield case("long-keeper-role", archives=[dict(archive, keeper_role="r" * 61)],
                agents=[dict(agent, role="r" * 61)])
     yield case("missing-keeper", agents=[])
-    raw = json.dumps(valid)
+    raw = checked_bytes(valid).decode()
     yield pytest.param((raw[:-1] + ', "archives": []}').encode(), id="duplicate-key")
     yield pytest.param((raw[:-1] + ', "extra": {"x":1,"x":2}}').encode(), id="nested-duplicate")
     yield pytest.param(raw.replace('"register": 1', '"register": 2, "register": 1').encode(),
@@ -657,6 +662,10 @@ def _damaged_registers():
 @pytest.mark.parametrize("raw", list(_damaged_registers()))
 def test_damaged_register_refuses_every_tool(data_folder, raw):
     path = data_folder / "register.json"
+    assert_unreadable(path, raw, "k3f9-1-1")
+
+
+def assert_unreadable(path, raw, old_state):
     path.write_bytes(raw)
     view = served("archives", CALLER)
     assert view["register"] == "unreadable" and "state" not in view
@@ -665,13 +674,17 @@ def test_damaged_register_refuses_every_tool(data_folder, raw):
     assert path.read_bytes() == raw
     for tool, args in [("register_archive", dict(ADD, place="Moved")),
                        ("set_access", ACCESS), ("change_keeper", CHANGE)]:
-        assert WORDS["unreadable"] in refusal(tool, dict(args, state="k3f9-1-1"))
-        assert path.read_bytes() == raw
+        for state in (old_state, "0"):
+            assert refusal(tool, dict(args, state=state)) == (
+                "The register cannot be read, so tell the operator and try again later.")
+            assert path.read_bytes() == raw
 
 
 def test_null_archive_over_stdio_is_unreadable(data_folder, listed):
     path = data_folder / "register.json"
-    raw = json.dumps(dict(json.loads(path.read_bytes()), archives=[None])).encode()
+    data = json.loads(path.read_bytes())
+    del data["check"]
+    raw = checked_bytes(dict(data, archives=[None]))
     path.write_bytes(raw)
     replies = _stdio({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                       "params": {"name": "archives", "arguments": CALLER}})
@@ -694,3 +707,63 @@ def test_change_keeper_approval_description_and_immediate_call_over_stdio(data_f
         "with the operator: the first call posts an approval card and tells you to wait; once approved, "
         "make the same call again with exactly the same arguments. Elsewhere there is no card and the call "
         "takes effect at once, so call it only after the operator has said yes to this change. Arguments:")
+
+
+@pytest.mark.parametrize("damage", [
+    "zero-alone", "zero", "negative", "boolean", "duplicate-version", "negative-null",
+    "zero-null", "zero-shared-folder", "empty-list", "place", "holds", "added", "keeper_since",
+    "keeper-name", "one-byte", "missing-check", "non-text-check", "1e400", "0.1234567890123456789012345",
+    "NaN", "Infinity", "-Infinity", "newer-duplicate", "newer-NaN", "newer-Infinity", "newer--Infinity",
+])
+def test_review_files_over_stdio_and_sdk(data_folder, initial, damage):
+    path = data_folder / "register.json"
+    if damage == "empty-list":
+        initial = served("set_access", dict(CALLER, role=ADD["keeper_role"], name="Sam",
+                                            give=["all"], state=initial))["state"]
+        assert served("archives", CALLER)["register"] == "empty"
+    served("register_archive", dict(ADD, state=initial))
+    listed = served("archives", CALLER)["state"]
+    if damage == "zero-shared-folder":
+        served("register_archive", dict(ADD, state=listed, name="Other", prefix="ot", root_id="root-2",
+                                        keeper_role=ACCESS["role"], keeper_name="Alex"))
+        listed = served("archives", CALLER)["state"]
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    if damage == "zero-alone":
+        raw = b'{"register":0}'
+    elif damage == "duplicate-version":
+        raw = raw[:-1] + b', "register":0}'
+    elif damage == "one-byte":
+        raw = raw.replace(b"Company", b"company", 1)
+    elif damage == "newer-duplicate":
+        raw = b'{"register":2,"extra":{"x":1,"x":2}}'
+    elif damage.startswith("newer-"):
+        raw = ('{"register":2,"future":' + damage.removeprefix("newer-") + '}').encode()
+    else:
+        if damage in ("zero", "negative", "boolean"):
+            data["register"] = {"zero": 0, "negative": -1, "boolean": True}[damage]
+        elif damage in ("negative-null", "zero-null"):
+            data.update(register=-1 if damage == "negative-null" else 0, archives=[None])
+        elif damage == "zero-shared-folder":
+            data["register"] = 0
+            data["archives"][1]["root_id"] = ADD["root_id"]
+        elif damage == "empty-list":
+            data["archives"] = []
+        elif damage in ("place", "holds", "added", "keeper_since"):
+            del data["archives"][0][damage]
+        elif damage == "keeper-name":
+            data["archives"][0]["keeper_name"] = "Pat"
+        elif damage == "missing-check":
+            del data["check"]
+        elif damage == "non-text-check":
+            data["check"] = 123
+        else:
+            data["future"] = "NUMBER"
+        raw = json.dumps(data).replace('"NUMBER"', damage).encode()
+    path.write_bytes(raw)
+    replies = _stdio({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                      "params": {"name": "archives", "arguments": CALLER}})
+    view = json.loads(replies[2]["result"]["content"][0]["text"])
+    assert view["register"] == "unreadable"
+    assert path.read_bytes() == raw
+    assert_unreadable(path, raw, listed)

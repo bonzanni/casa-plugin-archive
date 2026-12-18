@@ -26,3 +26,13 @@ def add(state, **over) -> dict:
                   holds="Company papers of Test Holding BV", keeper_role="specialist:law",
                   keeper_name="Sam", as_role="resident:assistant")
     return register.register_archive(state=state, **{**fields, **over})
+
+
+def checked_bytes(data):
+    """Make independently checksummed fixtures, including invalid shapes."""
+    import hashlib
+    import json
+
+    canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    check = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return json.dumps(dict(data, check=check)).encode()

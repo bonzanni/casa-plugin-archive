@@ -10,7 +10,7 @@ import pytest
 
 import register
 import register_store as store
-from register_fixtures import START_WORDS, WORDS, add, started
+from register_fixtures import START_WORDS, WORDS, add, checked_bytes, started
 
 LAW = "specialist:law"
 FINANCE = "specialist:finance"
@@ -368,8 +368,11 @@ while True:
 
 def test_every_write_produces_a_readable_register(tmp_path, monkeypatch):
     def checked():
+        path = tmp_path / store.FILE
+        before = path.read_bytes()
         data = store.read(tmp_path)
-        assert data == json.loads((tmp_path / store.FILE).read_bytes())
+        assert json.loads(before) == json.loads(checked_bytes(data))
+        assert path.read_bytes() == before
         return store.state_of(data)
 
     state = started(tmp_path, monkeypatch)
@@ -384,6 +387,12 @@ def test_every_write_produces_a_readable_register(tmp_path, monkeypatch):
     access(checked(), take=["Archive 2"])
     change(checked(), "Archive 2")
     change(checked(), "all")
+    for i in range(50):
+        register.register_archive(storage="drive", root_id="root-0", as_role=CALLER,
+                                  state=checked(), place=f"Move {i}")
+        access(checked(), role="reader", give=["all"])
+        change(checked(), "Archive 0", LAW, "Sam")
+        change(checked(), "Archive 0")
     checked()
 
 

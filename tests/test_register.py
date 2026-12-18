@@ -9,7 +9,7 @@ import pytest
 
 import register
 import register_store as store
-from register_fixtures import START_WORDS, WORDS, add, started
+from register_fixtures import START_WORDS, WORDS, add, checked_bytes, started
 
 LAW = "specialist:law"
 FINANCE = "specialist:finance"
@@ -147,7 +147,7 @@ def test_a_stale_revision_is_refused_and_an_access_only_change_is_not(tmp_path, 
     refused("stale", add, first, **OTHER)
     data = store.read(tmp_path)
     data["access_revision"] += 1
-    (tmp_path / store.FILE).write_text(json.dumps(data))
+    (tmp_path / store.FILE).write_bytes(checked_bytes(data))
     result = update(seen, holds="Other papers")
     assert result["state"] == f"{data['generation']}-2-0"
     assert store.read(tmp_path)["access_revision"] == 2
@@ -160,7 +160,7 @@ def test_malformed_states_are_refused_as_bad_state(state, word):
 
 def test_state_with_outer_spaces_is_accepted(tmp_path, state):
     data = dict(store.read(tmp_path), generation="k3f9")
-    (tmp_path / store.FILE).write_text(json.dumps(data))
+    (tmp_path / store.FILE).write_bytes(checked_bytes(data))
     assert update(" k3f9-1-1 ", place="Moved")["state"] == "k3f9-2-1"
 
 
@@ -246,12 +246,12 @@ def test_an_addition_names_what_is_missing(tmp_path, monkeypatch):
 
 
 def test_unknown_keys_survive_an_update(tmp_path, state):
-    data = dict(store.read(tmp_path), later=7)
+    data = dict(store.read(tmp_path), later={"東京": [{"é": "café"}]})
     data["archives"][0]["extra"] = [1]
-    (tmp_path / store.FILE).write_text(json.dumps(data))
+    (tmp_path / store.FILE).write_bytes(checked_bytes(data))
     update(state, place="Moved")
     data = store.read(tmp_path)
-    assert data["later"] == 7 and data["archives"][0]["extra"] == [1]
+    assert data["later"] == {"東京": [{"é": "café"}]} and data["archives"][0]["extra"] == [1]
 
 
 def test_archives_marks_keeper_reader_and_not_yours(tmp_path, state):
@@ -267,7 +267,7 @@ def test_archives_marks_keeper_reader_and_not_yours(tmp_path, state):
     data["agents"].append(alex)
     for access, yours in [([], "not yours"), ("all", "reader"), ([NAME], "reader")]:
         alex["archives"] = access
-        (tmp_path / store.FILE).write_text(json.dumps(data))
+        (tmp_path / store.FILE).write_bytes(checked_bytes(data))
         result = register.archives(FINANCE)
         assert result["archives"][0]["yours"] == yours
         assert result["you"] == dict(role=FINANCE, known=True, archives=access, answered=True)
@@ -279,7 +279,7 @@ def test_archives_marks_keeper_reader_and_not_yours(tmp_path, state):
 def test_a_keeper_with_all_needs_no_access_change(tmp_path, state):
     data = store.read(tmp_path)
     data["agents"][0].update(archives="all", set="2026-12-21")
-    (tmp_path / store.FILE).write_text(json.dumps(data))
+    (tmp_path / store.FILE).write_bytes(checked_bytes(data))
     add(state, **OTHER)
     after = store.read(tmp_path)
     assert after["agents"] == data["agents"] and after["access_revision"] == 1
@@ -289,19 +289,24 @@ def test_a_caller_not_in_the_register_gets_the_two_questions_and_may_read(state)
     result = register.archives(CALLER)
     assert result["you"] == dict(role=CALLER, known=False, archives=None, answered=False)
     assert result["archives"][0]["yours"] == "reader"
-    access, keep, record, hand = result["next"]
-    assert "operator" in access and "all" in access and "some" in access
-    assert "keep" in keep and "set_access" in record and hand == register.HAND_ON
+    assert result["next"] == [
+        "Ask the operator whether you get all archives or only some.",
+        "Ask whether you are to keep any of them.",
+        "Record the answers with `set_access`.",
+        register.HAND_ON,
+    ]
 
 
 def test_a_keeper_never_asked_still_gets_the_access_question(state):
     add(state, **OTHER, keeper_role=FINANCE, keeper_name="Alex")
     result = register.archives(LAW)
     assert [a["yours"] for a in result["archives"]] == ["keeper", "reader"]
-    file, access, record, hand = result["next"]
-    assert "file" in file.lower() and "keep" in file
-    assert all(word in access for word in ("operator", "all", "other", "some"))
-    assert "set_access" in record and hand == register.HAND_ON
+    assert result["next"] == [
+        "File in the archives you keep.",
+        "Ask the operator whether you get all the other archives or only some.",
+        "Record the answer with `set_access`.",
+        register.HAND_ON,
+    ]
 
 
 def test_no_question_while_no_archive_is_registered(tmp_path, monkeypatch):
@@ -353,7 +358,7 @@ def test_an_unreadable_register_refuses_register_archive_and_says_so_on_read(tmp
 
 def test_a_newer_register_lists_archives_and_refuses_register_archive(tmp_path, state):
     data = dict(store.read(tmp_path), register=2)
-    (tmp_path / store.FILE).write_text(json.dumps(data))
+    (tmp_path / store.FILE).write_bytes(checked_bytes(data))
     result = register.archives(LAW)
     assert result["register"] == "newer" and result["state"] == store.state_of(data)
     assert result["archives"][0]["name"] == NAME
@@ -449,12 +454,16 @@ for j in range(5):
     assert sorted(a["role"] for a in data["agents"]) == [f"keeper:{i}" for i in range(8)]
 
 
-def test_optional_place_and_holds_can_be_added_later(tmp_path, state):
+@pytest.mark.parametrize("field", ["place", "holds", "added", "keeper_since"])
+def test_missing_archive_field_is_unreadable_even_with_valid_check(tmp_path, state, field):
     data = store.read(tmp_path)
-    for field in ("place", "holds"):
-        del data["archives"][0][field]
-    (tmp_path / store.FILE).write_text(json.dumps(data))
-    assert update(state, place="Moved", holds="Papers")["changed"] == ["place", "holds"]
+    del data["archives"][0][field]
+    path = tmp_path / store.FILE
+    raw = checked_bytes(data)
+    path.write_bytes(raw)
+    assert register.archives(LAW)["register"] == "unreadable"
+    assert path.read_bytes() == raw
+    refused("unreadable", update, state, place="Moved", holds="Papers")
 
 
 @pytest.mark.parametrize("field", ["place", "holds"])
@@ -464,5 +473,5 @@ def test_updates_cannot_write_non_text(state, field):
 
 def test_newer_register_does_not_apply_version_one_rules(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
-    (tmp_path / store.FILE).write_text('{"register":2,"archives":[],"archives":[null]}')
+    (tmp_path / store.FILE).write_text('{"register":2,"archives":[null]}')
     assert register.archives(LAW)["register"] == "newer"

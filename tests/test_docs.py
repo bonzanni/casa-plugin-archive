@@ -693,7 +693,12 @@ def test_the_register_reference_says_what_to_do_after_each_refusal():
     for said, must in _REFUSALS:
         hit = [r for r in rows if said in r[0]]
         assert len(hit) == 1, said
-        for words in must: assert words in hit[0][1], (said, words)
+        action = hit[0][1]
+        for words in must: assert words in action, (said, words)
+        if said == "the register changed":
+            assert action.endswith("A refused `change_keeper` needs the operator's word again: on Casa that is a new card")
+        if said == "nothing to change":
+            assert action.startswith("That role already keeps every archive you named, or `all` found no active archive to hand over.")
 
 _NAME_AND_PLACE = [
     "An archive is registered under the first line of its GUIDE, and that name, like the prefix, never changes: "

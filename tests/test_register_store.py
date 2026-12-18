@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from register_fixtures import WORDS
+from register_fixtures import WORDS, checked_bytes
 
 import register_store as store
 
@@ -78,8 +78,8 @@ def _invalid_fields():
                              archives={}, agents="all", changes=None).items():
         missing = valid.copy()
         del missing[field]
-        yield pytest.param(json.dumps(missing).encode(), id=f"missing-{field}")
-        yield pytest.param(json.dumps({**valid, field: wrong}).encode(), id=f"wrong-{field}")
+        yield pytest.param(checked_bytes(missing), id=f"missing-{field}")
+        yield pytest.param(checked_bytes({**valid, field: wrong}), id=f"wrong-{field}")
 
 
 @pytest.mark.parametrize("content", [
@@ -97,14 +97,30 @@ def test_a_file_that_is_not_a_register_is_unreadable_not_empty(tmp_path, content
 
 def test_write_then_read_round_trips_and_keeps_unknown_keys(tmp_path):
     data = store.new_register()
-    data["later"] = {"x": 1}
-    data["archives"].append(dict(name="A", new_field=7, storage="drive", root_id="a", prefix="a",
+    data["later"] = {"é": [{"東京": "café"}]}
+    data["revision"] = 1
+    data["archives"].append(dict(name="A", place="A", holds="Papers", added="2026-12-21",
+                                 keeper_since="2026-12-21", new_field=7, storage="drive", root_id="a", prefix="a",
                                  keeper_role="r", keeper_name="Sam", status="active"))
     data["agents"].append(dict(role="r", name="Sam", archives=["A"], extra=True))
     with store.locked(tmp_path):
         store.write(tmp_path, data)
     assert store.read(tmp_path) == data
     assert sorted(p.name for p in tmp_path.iterdir()) == [store.FILE, store.LOCK]
+
+
+def test_checksum_is_canonical_across_processes(tmp_path):
+    data = dict(store.new_register(), later={"é": [{"東京": "café"}]})
+    with store.locked(tmp_path):
+        store.write(tmp_path, data)
+    expected = json.loads(checked_bytes(data))
+    assert json.loads((tmp_path / store.FILE).read_bytes()) == expected
+    with _child(tmp_path, f"""
+with store.locked(folder):
+    store.write(folder, {dict(reversed(data.items()))!r})
+""") as child:
+        assert child.wait(timeout=5) == 0
+    assert json.loads((tmp_path / store.FILE).read_bytes()) == expected
 
 
 def test_generation_is_four_chars_and_differs(tmp_path):
@@ -176,7 +192,7 @@ def test_a_writer_killed_in_the_middle_of_a_write_leaves_a_whole_file(tmp_path, 
     first = store.new_register()
     with store.locked(tmp_path):
         store.write(tmp_path, first)
-    second = dict(first, revision=1)
+    second = dict(first, access_revision=1)
     with _child(tmp_path, f"""
 replace = os.replace
 def interrupt(src, dst):
@@ -190,7 +206,7 @@ with store.locked(folder):
 """) as child:
         assert child.wait(timeout=5) == -signal.SIGKILL
     assert store.read(tmp_path) == (first if moment == "before the rename" else second)
-    third = dict(first, revision=2)
+    third = dict(first, access_revision=2)
     start = time.monotonic()
     with store.locked(tmp_path):
         store.write(tmp_path, third)
@@ -235,7 +251,9 @@ for j in range(10):
     with store.locked(folder):
         data = store.read(folder) or store.new_register()
         name = f"{i}-{j}"
-        data["archives"].append(dict(name=name, storage="drive", root_id=name, prefix=f"a{i}x{j}",
+        data["revision"] += 1
+        data["archives"].append(dict(name=name, place=name, holds="Papers", added="2026-12-21",
+                                     keeper_since="2026-12-21", storage="drive", root_id=name, prefix=f"a{i}x{j}",
                                      keeper_role=name, keeper_name="Sam", status="active"))
         data["agents"].append(dict(role=name, name="Sam", archives=[name]))
         store.write(folder, data)

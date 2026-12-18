@@ -1,6 +1,7 @@
 """Storage and state words for the register of archives."""
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -61,6 +62,10 @@ def _valid_v1(data: dict) -> bool:
         if not isinstance(data.get(key), list) or not all(isinstance(item, dict) for item in data[key]):
             return False
 
+    count = len(data["archives"])
+    if data["revision"] < count or (count == 0 and data["revision"] != 0):
+        return False
+
     folders, names, active_prefixes = set(), set(), set()
     for entry in data["archives"]:
         if (not valid_text(entry.get("name"), ARCHIVE_NAME_MAX)
@@ -70,7 +75,7 @@ def _valid_v1(data: dict) -> bool:
                 or not valid_text(entry.get("keeper_role"), ROLE_MAX)
                 or not valid_text(entry.get("keeper_name"), AGENT_NAME_MAX)
                 or entry.get("status") not in STATUSES
-                or any(k in entry and not isinstance(entry[k], str)
+                or any(not isinstance(entry.get(k), str)
                        for k in ("place", "holds", "added", "keeper_since"))):
             return False
         folder = (entry["storage"], entry["root_id"])
@@ -103,32 +108,38 @@ def _valid_v1(data: dict) -> bool:
     return all(entry["name"] in access.get(entry["keeper_role"], ()) for entry in data["archives"])
 
 
+def _checksum(data: dict) -> str:
+    canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+
+def _reject_constant(value):
+    raise ValueError(value)
+
+
 def read(folder: Path) -> dict | None:
     """Read one complete version without creating a folder or taking a lock."""
-    # Defer rejection until we know the version, including for nested objects.
-    duplicate = False
-
-    def unique_keys(pairs):
-        nonlocal duplicate
-        obj = dict(pairs)
-        if len(obj) != len(pairs):
-            duplicate = True
-        return obj
-
     try:
         with (folder / FILE).open(encoding="utf-8") as source:
-            data = json.load(source, object_pairs_hook=unique_keys)
+            data = json.load(source, object_pairs_hook=_unique_keys, parse_constant=_reject_constant)
+        if not isinstance(data, dict) or type(data.get("register")) is not int or data["register"] < 1:
+            raise RegisterError("unreadable", _UNREADABLE)
+        if data["register"] == 1:
+            check = data.pop("check", None)
+            if not isinstance(check, str) or check != _checksum(data) or not _valid_v1(data):
+                raise RegisterError("unreadable", _UNREADABLE)
+        return data
     except FileNotFoundError:
         return None
     except (OSError, ValueError, RecursionError) as exc:
         raise RegisterError("unreadable", _UNREADABLE) from exc
-
-    # JSON booleans are not version numbers, even though bool subclasses int.
-    if not isinstance(data, dict) or type(data.get("register")) is not int:
-        raise RegisterError("unreadable", _UNREADABLE)
-    if data["register"] == 1 and (duplicate or not _valid_v1(data)):
-        raise RegisterError("unreadable", _UNREADABLE)
-    return data
 
 
 def new_register() -> dict:
@@ -196,9 +207,11 @@ def write(folder: Path, data: dict) -> None:
 
     temp = folder / f"{FILE}.{os.getpid()}.tmp"
     try:
-        data["changes"] = data["changes"][-KEEP_CHANGES:]
+        data = dict(data, changes=data["changes"][-KEEP_CHANGES:])
+        data.pop("check", None)
+        data["check"] = _checksum(data)
         with temp.open("w", encoding="utf-8") as target:
-            json.dump(data, target, ensure_ascii=False, indent=1)
+            json.dump(data, target, ensure_ascii=False, indent=1, allow_nan=False)
             target.flush()
             os.fsync(target.fileno())
         directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
