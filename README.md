@@ -2,7 +2,7 @@
 
 Lets the assistant keep a document archive for you in Google Drive. The assistant is a Casa agent: the resident (the main assistant, the one you talk to) or a specialist (an agent the resident hands focused work to). You hand it a document and it is filed: the original is kept and locked, a short record card says what the document is, and an index lists it. You get one short message back, saying where it went. Ask a question later and the answer cites the document and the page, and says so when it rests on a scanned page that could be misread.
 
-The plugin is a skill plus six small tools. The skill tells the assistant how an archive is laid out and how to file, read and tidy it. The tools do the mechanical parts: reading a PDF, showing a page, and checking the cards the assistant writes. The plugin never touches Drive itself; the assistant reaches Drive through the Google Drive plugin.
+The plugin is a skill plus ten small tools. The skill tells the assistant how an archive is laid out and how to file, read and tidy it. Six tools do the mechanical parts: reading a PDF, showing a page, and checking the cards the assistant writes. The other four keep the register of archives on Casa: which archives exist, where each is, and which agent keeps it. The plugin never touches Drive itself; the assistant reaches Drive through the Google Drive plugin.
 
 No setup: no credentials, no sign-in, no environment variables to configure.
 
@@ -18,13 +18,13 @@ There are two ways.
 
 **For the resident:** ask the assistant, for example: *"Install the archive plugin from bonzanni/casa-plugin-archive for the assistant."* The configurator (the Casa agent that changes Casa's own settings, plugins included) installs the plugin and assigns it.
 
-**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.1.1`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist. Until bonzanni/ha-casa-app#1803 is fixed, this route fails at install; the resident's route works.
+**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.2.0`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist. Until bonzanni/ha-casa-app#1803 is fixed, this route fails at install; the resident's route works.
 
 Either way, the agent also needs the Drive plugin, as above.
 
 ## How it is used
 
-An archive is a folder in Drive with a `GUIDE.md`, an `INDEX.md` for each section, and a `_records/` folder of record cards. One agent, named in the `GUIDE.md`, is the archive's keeper: the only agent that files into it, edits it and tidies it. Every other agent only reads.
+An archive is a folder in Drive with a `GUIDE.md`, an `INDEX.md` for each section, and a `_records/` folder of record cards. One agent is the archive's keeper: the only agent that files into it, edits it and tidies it. Where the plugin keeps a register of archives, as on Casa, the register says which agent that is (below); where it keeps none, the `GUIDE.md` names it. Every other agent only reads.
 
 Filing starts when you ask for it, in your own words. A file sent in chat with no message starts nothing. When you do ask, the keeper:
 
@@ -40,6 +40,37 @@ Four rules hold in every archive: originals are never altered or deleted; retent
 
 Reading goes the other way: from the index, to the card, to the text copy or the original. Answers cite the document by its id and page, like `(th-91be07 p.4 clause 4)`.
 
+## The register of archives
+
+On Casa the plugin keeps a register of archives: which archives exist, where each is in Drive, what each holds, which agent keeps it, and which archives each agent uses. It is one file in the plugin's data folder in Casa, and every agent that has the plugin reads the same one. Only the plugin's tools write it.
+
+The register is the only record of who keeps an archive. An agent files in an archive only when the register, looked at just before that filing, names it as the keeper. A line in a `GUIDE.md` gives nobody the right to file. A registered archive's `GUIDE.md` says `Keeper: in the register of archives`.
+
+**An archive the register does not list** is found and read as before, by its `GUIDE.md` or the place you name. Nobody files in it. The assistant tells you, and asks who keeps it; if its `GUIDE.md` names a keeper, that is what it proposes. Your answer is recorded, and from then on that agent files there. An archive made before 0.2.0 names its keeper in its `GUIDE.md`: tell the assistant about it and who keeps it, and it registers the archive and proposes to replace that line.
+
+**Setting up a second agent.** When another agent gets the plugin (a specialist, for example), it asks you two questions the first time it finds archives in the register: does it get all archives or only some, and is it to keep any of them. An agent you have already made a keeper asks only the first, and only if there are archives it does not keep. Your answer is recorded in the register. Until then it may read any registered archive to do what it was asked, and files only in an archive the register already names it keeper of. An agent that works for another one puts the two questions in its answer, and you get them from the agent you talk to. Each agent uses the archives the register gives it; asked about another one, it says that the archive is not among its own, names its keeper, and asks you whether to add it.
+
+**A role that is to use archives loads skills.** The steps for reading and filing are in the plugin's skill. A role with skills switched off that is given the plugin learns that archives exist, and hands the question on to an agent that can read them. Casa's voice role is not given the plugin: it reaches the archives by delegating to an agent that has it.
+
+**Changing the keeper** needs your approval on a card. Ask the assistant, for example: *"Make Sam (specialist:law) the keeper of Test Holding BV."* Casa then shows an approval card, such as *"Make specialist:law (Sam) the keeper of the archive(s): Test Holding BV"*. Casa writes the card's words from that sentence and may leave out a part of it: approve only a card that shows which agent and which archive. One request can also hand over every active archive at once.
+
+- **Approved:** the change is made, and the new keeper is told. Before its first filing it looks through the archive for unfinished work and finishes it.
+- **Refused:** nothing changes, and the assistant says so.
+- **Not answered:** after ten minutes the card says it has expired, and nothing changes. Ask again for a new card.
+
+The approval card exists only in a chat with the operator: a Telegram chat with you, or work an agent does for that chat. A keeper cannot be changed by voice or on a schedule.
+
+**When something goes wrong:**
+
+- **The register is lost** (Casa restored without its backup): the archives in Drive are untouched and can still be read. Nobody files in them until they are registered again. The assistant looks for them in Drive and puts the whole list to you at once, and you say who keeps each.
+- **The register cannot be read** (a damaged file, or one changed by hand): nothing is written to it, nobody files, and the assistant tells you. Restore it from the Home Assistant backup. The file carries a checksum of its own content, so it cannot be repaired by editing it; if there is no backup, delete the file, and the archives are registered again as after a lost register.
+- **The register is restored from an older backup:** it names the keepers of that day. A keeper change approved since then is gone; ask for it again.
+- **A keeper no longer exists** (the agent was removed), or cannot be reached after a change: nothing is filed in its archives until that keeper runs again or you name a new one.
+
+**Uninstalling** the plugin does not delete the register: Casa and the Home Assistant backup keep the data folder it is in, so a reinstall finds it as it was.
+
+**Outside Casa** there is no approval card. Where the host gives the plugin no data folder, the register's tools say that this platform keeps no register; each archive's `GUIDE.md` names its keeper, as before 0.2.0, and a keeper is changed by changing that line, on your word. A host that does give the plugin a data folder, as Claude Code does, keeps a register in the same way, and a keeper is changed there once you have said yes in the conversation, with no card.
+
 ## Tools
 
 | Tool | Description |
@@ -50,11 +81,17 @@ Reading goes the other way: from the index, to the card, to the text copy or the
 | `set_page_text` | Write one page of a text copy as the assistant read it from the page image, or give the copy its final name |
 | `check` | Check a record card or an `INDEX.md` for mechanical problems before it is saved, or after a person edited it; warn about a card over 4,096 bytes without its History, and about index lines Markdown shows otherwise than they are read |
 | `index_row` | Make a record card's row for its section's `INDEX.md` from the whole card, so the row says exactly what the card says |
+| `archives` | List the archives in the register of archives, where each is and which agent keeps it, and say what the asking agent may do with each and what it owes you; it changes nothing |
+| `register_archive` | Add an archive to the register with the keeper you named, or correct where it is, what it holds, or whether it is still in use; it never changes a recorded keeper |
+| `set_access` | Record your answer about which archives an agent uses |
+| `change_keeper` | Make another agent the keeper of one archive or of every active one: on Casa only after you approve it on the approval card, elsewhere only after you have said yes in the conversation |
 
 ## Known limits
 
 - **`amd64` only,** because the PDF library ships compiled code.
 - **The agent that keeps an archive runs plugin 0.1.1 or later.** Version 0.1.0 kept a scanner's own reading of a page as that page's text; an agent still on it may read an archive and should not file into one.
+- **Every copy of the plugin on a Casa install is 0.2.0 or later,** the resident's and every specialist's. An older copy knows nothing of the register and would go by a keeper line in a `GUIDE.md`.
+- **No tool changes the name a keeper goes by** while its role stays the same: the register keeps the name it was first given for that role.
 - **PDFs get a page-marked text copy; other files do not.** A photo, a Word file or a spreadsheet is filed and locked the same way, but its card says it has no text copy, and the assistant reads it through Drive as best it can.
 - **There is no OCR engine, and no machine's reading is kept.** A scanned page is read by the assistant itself from the page image. It can misread, so such a page is marked as read from its image, and answers that rest on it say so. Where a page holds hidden text, or at least half of its text lies under a picture (how scanners store their own reading), the plugin keeps none of that page's text; it cannot tell every other way a PDF's text can differ from its picture, which is why the assistant looks at the pages it points out and goes by the picture.
 - **The assistant cannot open a text copy at its handoff path** with its own file tool (bonzanni/ha-casa-app#1804). It reads a text copy through Drive once it is uploaded, or a page at a time beside its image.

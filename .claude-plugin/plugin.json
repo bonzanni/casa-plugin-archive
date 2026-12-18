@@ -1,6 +1,6 @@
 {
   "name": "archive",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Keep document archives in chat: the assistant files each document with a record card and a page-marked text copy, keeps an INDEX.md, and checks the cards it writes.",
   "author": {"name": "Nicola Bonzanni", "url": "https://github.com/bonzanni"},
   "homepage": "https://github.com/bonzanni/casa-plugin-archive",
@@ -14,7 +14,17 @@
       "mcp__plugin_archive_archive__page_image",
       "mcp__plugin_archive_archive__set_page_text",
       "mcp__plugin_archive_archive__check",
-      "mcp__plugin_archive_archive__index_row"
+      "mcp__plugin_archive_archive__index_row",
+      "mcp__plugin_archive_archive__archives",
+      "mcp__plugin_archive_archive__register_archive",
+      "mcp__plugin_archive_archive__set_access",
+      "mcp__plugin_archive_archive__change_keeper"
+    ],
+    "protectedTools": [
+      {
+        "name": "change_keeper",
+        "summary": "Make {keeper_role} ({keeper_name}) the keeper of the archive(s): {archive}"
+      }
     ],
     "resultContract": {
       "version": 1,
@@ -24,7 +34,11 @@
         "page_image": {"result": "safe"},
         "set_page_text": {"result": "safe"},
         "check": {"result": "safe"},
-        "index_row": {"result": "safe"}
+        "index_row": {"result": "safe"},
+        "archives": {"result": "safe"},
+        "register_archive": {"result": "safe"},
+        "set_access": {"result": "safe"},
+        "change_keeper": {"result": "safe"}
       }
     }
   }
