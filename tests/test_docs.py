@@ -792,10 +792,16 @@ def test_the_keeper_line_has_two_forms_and_the_readme_names_no_keeper_where_ther
             "\"An assistant, {keeper's name}, keeps it in order.\"}") in readme
     afterwards = ref("define-archive").split("## Afterwards")[1]
     assert "`change_keeper`" in afterwards and "left as it is" in afterwards
-    assert "`register_archive`" in ref("define-archive") and "another archive already goes by that name" in ref("define-archive")
+    define = " ".join(ref("define-archive").split())
+    assert "another archive already goes by that name" in define
+    assert ("then `register_archive` with the GUIDE's name and prefix, `storage` \"drive\", the root folder's id, "
+            "its place, what it holds, and the keeper the operator approved (reference `register`).") in define
 
 def test_the_changelog_carries_the_keeper_lines_as_a_step_of_the_upgrade():
-    assert "Keeper: in the register of archives" in ref("changelog") and "README" in ref("changelog")
+    assert ("the archive is registered first, with the keeper the operator names (reference `register`), and the keeper "
+            "line becomes `Keeper: in the register of archives`; in the same batch the archive's `README.md`, and any "
+            "page above the archives that names keepers, stops naming the keeper and says that an assistant keeps it "
+            "and that the operator's assistant can say which (`readme-template`).") in " ".join(ref("changelog").split())
 
 
 def test_taking_over_starts_with_the_listing_and_defers_the_rebuild():
