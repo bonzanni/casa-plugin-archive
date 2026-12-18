@@ -24,7 +24,7 @@ Either way, the agent also needs the Drive plugin, as above.
 
 ## How it is used
 
-An archive is a folder in Drive with a `GUIDE.md`, an `INDEX.md` for each section, and a `_records/` folder of record cards. One agent is the archive's keeper: the only agent that files into it, edits it and tidies it. On Casa the register of archives says which agent that is (below); elsewhere the `GUIDE.md` names it. Every other agent only reads.
+An archive is a folder in Drive with a `GUIDE.md`, an `INDEX.md` for each section, and a `_records/` folder of record cards. One agent is the archive's keeper: the only agent that files into it, edits it and tidies it. Where the plugin keeps a register of archives, as on Casa, the register says which agent that is (below); where it keeps none, the `GUIDE.md` names it. Every other agent only reads.
 
 Filing starts when you ask for it, in your own words. A file sent in chat with no message starts nothing. When you do ask, the keeper:
 
@@ -48,7 +48,7 @@ The register is the only record of who keeps an archive. An agent files in an ar
 
 **An archive the register does not list** is found and read as before, by its `GUIDE.md` or the place you name. Nobody files in it. The assistant tells you, and asks who keeps it; if its `GUIDE.md` names a keeper, that is what it proposes. Your answer is recorded, and from then on that agent files there. An archive made before 0.2.0 names its keeper in its `GUIDE.md`: tell the assistant about it and who keeps it, and it registers the archive and proposes to replace that line.
 
-**Setting up a second agent.** When another agent gets the plugin (a specialist, for example), it asks you two questions the first time it finds archives in the register: does it get all archives or only some, and is it to keep any of them. Your answer is recorded in the register. Until then it may read any registered archive to do what it was asked, and files nothing. An agent that works for another one puts the two questions in its answer, and you get them from the agent you talk to. Each agent uses the archives the register gives it; asked about another one, it says that the archive is not among its own, names its keeper, and asks you whether to add it.
+**Setting up a second agent.** When another agent gets the plugin (a specialist, for example), it asks you two questions the first time it finds archives in the register: does it get all archives or only some, and is it to keep any of them. Your answer is recorded in the register. Until then it may read any registered archive to do what it was asked, and files only in an archive the register already names it keeper of. An agent that works for another one puts the two questions in its answer, and you get them from the agent you talk to. Each agent uses the archives the register gives it; asked about another one, it says that the archive is not among its own, names its keeper, and asks you whether to add it.
 
 **A role that is to use archives loads skills.** The steps for reading and filing are in the plugin's skill. A role with skills switched off that is given the plugin learns that archives exist, and hands the question on to an agent that can read them. Casa's voice role is not given the plugin: it reaches the archives by delegating to an agent that has it.
 
@@ -84,7 +84,7 @@ The approval card exists only in a chat with the operator: a Telegram chat with 
 | `archives` | List the archives in the register of archives, where each is and which agent keeps it, and say what the asking agent may do with each and what it owes you; it changes nothing |
 | `register_archive` | Add an archive to the register with the keeper you named, or correct where it is, what it holds, or whether it is still in use; it never changes a recorded keeper |
 | `set_access` | Record your answer about which archives an agent uses |
-| `change_keeper` | Make another agent the keeper of one archive or of every active one, only after you approve it on the approval card |
+| `change_keeper` | Make another agent the keeper of one archive or of every active one: on Casa only after you approve it on the approval card, elsewhere only after you have said yes in the conversation |
 
 ## Known limits
 

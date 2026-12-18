@@ -20,10 +20,10 @@ A registered archive's GUIDE says `Keeper: in the register of archives`, and its
 
 `archives` gives the register's state, every archive and every agent, and what to do next where that applies.
 
-- An archive: its `name` (the first line of its GUIDE), `storage` (`drive`), `root_id` (the folder's id in Drive, which survives a move or a rename), `place` (where the folder is), `prefix` (the start of every record id), `holds` (what it holds), its keeper by name and role, `status` (`active` or `retired`), and the day it was added and the day its keeper took it on. For you it adds one word: `keeper`, `reader` or `not yours`.
+- An archive: its `name` (the first line of its GUIDE), `storage` (`drive`), `root_id` (the folder's id in Drive, which survives a move or a rename), `place` (where the folder is), `prefix` (the start of every record id), `holds` (what it holds), its keeper by name and role, and `status` (`active` or `retired`). For you it adds one word: `keeper`, `reader` or `not yours`.
 - An agent: its role, its name, its archives (the word `all` or a list of names), and `set`, the day the operator's answer about its archives was recorded. An agent without `set` was entered only because it was made a keeper, and still owes the operator's answer.
-- `changes`: the newest 50 changes, for people.
-- The state: one word, such as `k3f9-7-3`. Every write names the state you last saw, as text, and is refused when what it depends on has changed since. `register_archive` and `change_keeper` look at the first two parts (the list of archives); `set_access` looks at all three, so a change of access by another agent refuses it too. Each answer gives the state for your next write.
+- Kept in the register's file for people, and not returned by `archives`: the day each archive was added, the day its keeper took it on, and the newest 50 changes.
+- The state: one word, such as `k3f9-7-3`. Every write names the state you last saw, as text, and is refused when what it depends on has changed since. `register_archive` and `change_keeper` look at the first two parts (the list of archives); `set_access` looks at all three, so a change of access by another agent refuses it too. A write's answer gives the state for your next `register_archive` or `change_keeper`; before a `set_access` that follows one of those, call `archives` again.
 
 While there is no register yet, `archives` gives the state `0`. A write on `0` starts the register, adds nothing, and says so: call again with the state it gives. If you expected archives in it, the register was lost (below).
 
@@ -86,7 +86,7 @@ A refusal is one sentence, and the call changed nothing. Find its words in the f
 | "... because the keeper is changed with `change_keeper` ..." | The archive has a keeper already. Another keeper is recorded only on the operator's word, with `change_keeper`, and once it is approved you make exactly the same call again |
 | "That role needs access because it keeps ..." | To take that archive from the agent, change the keeper first, then call `set_access` again |
 | "An archive already has that name ..." | The name is another archive's: settle it with the operator before anything else is done |
-| "An active archive already has that prefix ..." | Choose another prefix with the operator, or find out why two archives share one |
+| "An active archive already has that prefix ..." | Choose another prefix with the operator, or find out why two archives share one; a registered archive's own prefix never changes, so one made active again waits until the other is retired |
 | "The archive ... is not registered ..." | Call `archives` and use the name as it gives it |
 | "There is nothing to change ..." | That role keeps it already. Call `archives` again and look before you say who keeps the archive |
 | "This platform keeps no register ..." | The keeper is the agent its GUIDE names; go by the GUIDE |
