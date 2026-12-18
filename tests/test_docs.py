@@ -683,7 +683,9 @@ _REFUSALS = [   # in register.md, a table "When a tool refuses" with the columns
     ("the keeper is changed with `change_keeper`", ["only on the operator's word", "exactly the same"]),
     ("it keeps",             ["change the keeper first"]),
     ("already has that name", ["settle", "with the operator"]),
-    ("already has that prefix", ["with the operator"]),
+    ("already has that prefix", ["Choose another prefix with the operator",
+                                 "a registered archive's own prefix never changes, so one made active again waits "
+                                 "until the other is retired"]),
     ("is not registered",    ["`archives`", "the name as it gives it"]),
     ("nothing to change",    ["`archives` again", "before you say who keeps"]),
     ("keeps no register",    ["the agent its GUIDE names"]),
@@ -769,9 +771,16 @@ def test_no_text_lets_an_agent_record_a_keeper_unasked_or_skip_the_take_over():
     assert "asked about another, say so, name its keeper and ask the operator whether to add it" in section
 
 def test_the_keeper_line_has_two_forms_and_the_readme_names_no_keeper_where_there_is_a_register():
-    assert "Keeper: in the register of archives" in ref("guide-template") and "Sam (specialist:law)" in ref("guide-template")
+    guide = ref("guide-template")
+    first, second = [line for line in guide.splitlines() if line.startswith("- Keeper:")]
+    assert first.startswith("- Keeper: in the register of archives.") and "Sam (specialist:law)" in second
+    # Which line belongs to which platform is said once, in the template's comment, and in the README's choice.
+    assert ("Of the two Keeper lines, keep the first on a platform that keeps a register of archives (Casa), "
+            "the second elsewhere, and delete the other.") in guide
     readme = ref("readme-template")
-    assert "{keeper's name}" in readme and "can say which" in readme        # both forms, each marked for its platform
+    assert ("{one of these two sentences: where the assistants keep a register of archives (Casa), "
+            "\"An assistant keeps it in order; your assistant can say which.\", or elsewhere "
+            "\"An assistant, {keeper's name}, keeps it in order.\"}") in readme
     afterwards = ref("define-archive").split("## Afterwards")[1]
     assert "`change_keeper`" in afterwards and "left as it is" in afterwards
     assert "`register_archive`" in ref("define-archive") and "another archive already goes by that name" in ref("define-archive")

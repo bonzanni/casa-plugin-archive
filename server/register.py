@@ -150,6 +150,9 @@ def _record_keeper(data, entry) -> bool:
 
 def _check_prefix(entries, prefix, current=None):
     if any(a is not current and a["status"] == "active" and a["prefix"] == prefix for a in entries):
+        if current is not None:    # a registered archive's prefix never changes: it can only wait
+            raise store.RegisterError("prefix_taken", "An active archive already has that prefix, so this archive "
+                                                      "stays retired until that one is retired.")
         raise store.RegisterError("prefix_taken", "An active archive already has that prefix, so choose another.")
 
 

@@ -173,7 +173,7 @@ def test_a_reused_name_is_refused_also_in_another_case_and_for_a_retired_entry(s
 
 def test_a_reused_prefix_is_refused_among_active_and_allowed_once_the_other_is_retired(tmp_path, state):
     other = dict(OTHER, prefix="th")
-    refused("prefix_taken", add, state, **other)
+    assert refused("prefix_taken", add, state, **other) == "An active archive already has that prefix, so choose another."
     retired = update(state, status="retired")
     assert add(retired["state"], **other)["added"]
     data = store.read(tmp_path)
@@ -184,7 +184,9 @@ def test_a_reused_prefix_is_refused_among_active_and_allowed_once_the_other_is_r
 def test_a_retired_archive_cannot_come_back_while_its_prefix_is_taken(state):
     retired = update(state, status="retired")
     other = add(retired["state"], **dict(OTHER, prefix="th"))
-    refused("prefix_taken", update, other["state"], status="active")
+    # Its own prefix cannot change, so "choose another" would send the agent into a second refusal.
+    assert refused("prefix_taken", update, other["state"], status="active") == (
+        "An active archive already has that prefix, so this archive stays retired until that one is retired.")
 
 
 def test_an_update_changes_only_the_fields_it_is_given(tmp_path, state):
