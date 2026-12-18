@@ -31,7 +31,7 @@ While there is no register yet, `archives` gives the state `0`. A write on `0` s
 
 An agent that is not in the register, while it lists archives, asks the operator two questions: whether it gets all archives or only some, and whether it is to keep any of them. `archives` tells you when you owe them. Record the answer with `set_access`: `give` is `["all"]` or a list of names, `take` a list of names to take away, and neither of the two records that the operator answered without changing your list. Taking one name from `all` leaves every other registered archive by name, retired ones included. A keeper's own archives cannot be taken from it.
 
-In a chat with the operator you ask there. Working for another agent, you put the two questions in what you hand back, for that agent to pass on. Until the operator has answered you may read any registered archive to do what you were asked, and you file nothing. Nothing records that you asked: you ask again when you next start, until the answer is in the register. If you were made a keeper before you were ever asked, you file in what you keep and still ask whether you get all the other archives or only some.
+In a chat with the operator you ask there. Working for another agent, you put the two questions in what you hand back, for that agent to pass on. Until the operator has answered you may read any registered archive to do what you were asked, and you file nothing. Nothing records that you asked: you ask again when you next start, until the answer is in the register. If you were made a keeper before you were ever asked, you file in what you keep and, where there are archives you do not keep, still ask whether you get all of those or only some.
 
 Asked about an archive that is not among yours, say so, name its keeper, and ask the operator whether to add it. Nothing stops you from using it: this is a rule you follow, not a lock.
 
@@ -94,6 +94,7 @@ A refusal is one sentence, and the call changed nothing. Find its words in the f
 | "The name and prefix never change ..." | Leave them out of an update, or give them as recorded: you keep the recorded name and prefix |
 | "The ... is not valid ..." | The sentence names the argument and what it must be: correct the argument and call again |
 | "The register could not be written ..." | Nothing changed: tell the operator, and try again later |
+| "Check the arguments: ..." | An argument is missing, not one the tool takes, or of the wrong kind, and the sentence names it. Correct it and call again |
 
 ## Where there is no register
 
