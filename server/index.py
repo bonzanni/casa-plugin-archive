@@ -156,11 +156,13 @@ def check_index(text: str) -> list[Finding]:
                                      f"line {number}: this looks like a row without its opening |, so it is not "
                                      "read as a record: start it with |"))
         else:
-            table_line(number, line, _is_separator(line))
-            records += not _is_separator(line)  # a stray separator line is no record
+            separator = _is_separator(line)
+            table_line(number, line, separator)
+            records += not separator  # a stray separator line is no record
             cells = _cells(line)
             if in_table and cells is not None and len(cells) == _COLUMNS:
-                ids[cells[0]] = ids.get(cells[0], 0) + 1
+                if not separator:
+                    ids[cells[0]] = ids.get(cells[0], 0) + 1
             else:
                 what = (f"a row starts and ends with | and has exactly {_COLUMNS} cells" if in_table else
                         "this row stands outside the table: no blank line and no other line may come between "

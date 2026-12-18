@@ -251,6 +251,11 @@ def test_a_separator_line_directly_under_another_is_a_warning():
     assert "line 7" in found[0].message
 
 
+def test_repeated_separators_are_warnings_without_a_duplicate_id():
+    text = index_with(rows=3).replace(SEPARATOR, "\n".join([SEPARATOR] * 3), 1)
+    assert levels(text) == [("warning", "repeated_separator:7"), ("warning", "repeated_separator:8")]
+
+
 def test_a_separator_line_between_rows_is_not_a_repeated_one():
     lines = index_with(rows=3).split("\n")
     lines.insert(8, SEPARATOR)
