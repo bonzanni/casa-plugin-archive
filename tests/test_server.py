@@ -595,3 +595,102 @@ def test_unexpected_register_exception_is_not_sent_raw(data_folder, monkeypatch)
     monkeypatch.setattr(register, "archives", broken)
     message = refusal("archives", CALLER)
     assert "private" not in message and "second line" not in message and "try again" in message
+
+
+def _damaged_registers():
+    archive = dict(ADD, status="active")
+    del archive["as_role"]
+    agent = dict(role=ADD["keeper_role"], name="Sam", archives="all")
+    valid = dict(register=1, generation="k3f9", revision=1, access_revision=1,
+                 archives=[archive], agents=[agent], changes=[])
+
+    def case(label, **fields):
+        return pytest.param(json.dumps({**valid, **fields}).encode(), id=label)
+
+    for key, wrong in dict(register=True, generation=1, revision=True, access_revision=False,
+                           archives={}, agents={}, changes={}).items():
+        yield pytest.param(json.dumps({k: v for k, v in valid.items() if k != key}).encode(),
+                           id=f"missing-{key}")
+        yield case(f"wrong-{key}", **{key: wrong})
+    yield case("bad-generation", generation="")
+    yield case("padded-generation", generation=" k3f9")
+    yield case("negative-revision", revision=-1)
+    yield case("negative-access", access_revision=-1)
+    for key in ("archives", "agents", "changes"):
+        yield case(f"null-{key}", **{key: [None]})
+    for group, entry, bad, optional in [
+        ("archives", archive, dict(name=[1, " ", "a" * 61, " All "], storage=["local"],
+                                   root_id=[1, " "], prefix=[1, "A", "1a", "a" * 9, "a-"],
+                                   keeper_role=[1, " ", "r" * 61], keeper_name=[1, "", "n" * 41],
+                                   status=["paused"]), ["place", "holds", "added", "keeper_since"]),
+        ("agents", agent, dict(role=[1, " ", "r" * 61], name=[1, "", "n" * 41],
+                               archives=["ALL", None, [ARCHIVE, 1], [ARCHIVE, "Unknown"], []]), ["set"]),
+    ]:
+        for key in sorted(entry.keys() - set(optional)):
+            missing = entry.copy()
+            del missing[key]
+            yield case(f"{group}-missing-{key}", **{group: [missing]})
+        for key in optional:
+            yield case(f"{group}-wrong-{key}", **{group: [dict(entry, **{key: None})]})
+        for key, values in bad.items():
+            for value in values:
+                yield case(f"{group}-{key}-{value!r}", **{group: [dict(entry, **{key: value})]})
+
+    other = dict(archive, name="Other", prefix="ot", root_id="root-2",
+                 keeper_role=ACCESS["role"], keeper_name=ACCESS["name"])
+    agents = [agent, dict(role=ACCESS["role"], name=ACCESS["name"], archives="all")]
+    yield case("same-folder", archives=[archive, dict(other, root_id=archive["root_id"])], agents=agents)
+    yield case("same-name", archives=[archive, dict(other, name=" test HOLDING bv ", status="retired")], agents=agents)
+    yield case("same-prefix", archives=[archive, dict(other, prefix="th")], agents=agents)
+    yield case("same-role", agents=[agent, agent])
+    yield case("long-agent-role", agents=[agent, dict(agent, role="r" * 61)])
+    yield case("long-keeper-role", archives=[dict(archive, keeper_role="r" * 61)],
+               agents=[dict(agent, role="r" * 61)])
+    yield case("missing-keeper", agents=[])
+    raw = json.dumps(valid)
+    yield pytest.param((raw[:-1] + ', "archives": []}').encode(), id="duplicate-key")
+    yield pytest.param((raw[:-1] + ', "extra": {"x":1,"x":2}}').encode(), id="nested-duplicate")
+    yield pytest.param(raw.replace('"register": 1', '"register": 2, "register": 1').encode(),
+                       id="duplicate-version")
+
+
+@pytest.mark.parametrize("raw", list(_damaged_registers()))
+def test_damaged_register_refuses_every_tool(data_folder, raw):
+    path = data_folder / "register.json"
+    path.write_bytes(raw)
+    view = served("archives", CALLER)
+    assert view["register"] == "unreadable" and "state" not in view
+    assert not view["archives"] and not view["agents"]
+    assert WORDS["unreadable"] in view["next"][0]
+    assert path.read_bytes() == raw
+    for tool, args in [("register_archive", dict(ADD, place="Moved")),
+                       ("set_access", ACCESS), ("change_keeper", CHANGE)]:
+        assert WORDS["unreadable"] in refusal(tool, dict(args, state="k3f9-1-1"))
+        assert path.read_bytes() == raw
+
+
+def test_null_archive_over_stdio_is_unreadable(data_folder, listed):
+    path = data_folder / "register.json"
+    raw = json.dumps(dict(json.loads(path.read_bytes()), archives=[None])).encode()
+    path.write_bytes(raw)
+    replies = _stdio({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                      "params": {"name": "archives", "arguments": CALLER}})
+    view = json.loads(replies[2]["result"]["content"][0]["text"])
+    assert view["register"] == "unreadable"
+    assert path.read_bytes() == raw
+
+
+def test_change_keeper_approval_description_and_immediate_call_over_stdio(data_folder, listed):
+    replies = _stdio(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+         "params": {"name": "change_keeper", "arguments": dict(CHANGE, state=listed)}},
+    )
+    assert json.loads(replies[3]["result"]["content"][0]["text"])["changed"] == [ARCHIVE]
+    assert served("archives", {"as_role": ACCESS["role"]})["archives"][0]["yours"] == "keeper"
+    description = next(t["description"] for t in replies[2]["result"]["tools"] if t["name"] == "change_keeper")
+    assert " ".join(description.split()).startswith(
+        "Hand archives to a new keeper, only on the operator's word. On Casa this works only in a chat "
+        "with the operator: the first call posts an approval card and tells you to wait; once approved, "
+        "make the same call again with exactly the same arguments. Elsewhere there is no card and the call "
+        "takes effect at once, so call it only after the operator has said yes to this change. Arguments:")

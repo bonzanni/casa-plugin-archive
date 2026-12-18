@@ -1,8 +1,8 @@
 """Read the archive register and update archives, access and keepers under the register lock."""
 import datetime
-import re
 
 import register_store as store
+from register_store import AGENT_NAME_MAX, ARCHIVE_NAME_MAX, ROLE_MAX, name_key, valid_text
 
 HAND_ON = (
     "The steps for reading and filing are in the skill `archive`, and an agent that cannot "
@@ -25,12 +25,8 @@ def today() -> str:
     return datetime.date.today().isoformat()
 
 
-def _name_key(name):
-    return name.strip().casefold()
-
-
 def _limit(field, value, maximum):
-    if not isinstance(value, str) or not value.strip() or len(value) > maximum:
+    if not valid_text(value, maximum):
         raise store.RegisterError("invalid", f"The {field} argument is not valid, so give text of 1 to {maximum} characters.")
 
 
@@ -62,7 +58,7 @@ def _next(condition, you, entries, agents):
     role = you["role"]
     if not you["known"] and not any(a["keeper_role"] == role for a in entries):
         names = [a.get("name") for a in agents] + [a["keeper_name"] for a in entries]
-        if any(isinstance(name, str) and _name_key(name) == _name_key(role) for name in names):
+        if any(isinstance(name, str) and name_key(name) == name_key(role) for name in names):
             steps.append("Pass your role as your platform names it, not the name you go by.")
 
     if condition == "newer":
@@ -86,7 +82,7 @@ def _next(condition, you, entries, agents):
 
 def archives(as_role: str) -> dict:
     """List the register and the caller's next steps without taking the write lock."""
-    _limit("as_role", as_role, 60)
+    _limit("as_role", as_role, ROLE_MAX)
     you = dict(role=as_role, known=False, archives=None, answered=False)
     result = dict(you=you, archives=[], agents=[])
     folder = store.folder()
@@ -159,18 +155,18 @@ def _check_prefix(entries, prefix, current=None):
 
 def _addition(entries, fields, day):
     missing = [key for key, value in fields.items()
-               if key != "status" and (not isinstance(value, str) or not value.strip())]
+               if key != "status" and not valid_text(value)]
     if missing:
         raise store.RegisterError("invalid", f"The addition is not valid, so give {', '.join(missing)}.")
-    _limit("name", fields["name"], 60)
-    _limit("keeper_name", fields["keeper_name"], 40)
-    _limit("keeper_role", fields["keeper_role"], 60)
-    key = _name_key(fields["name"])
+    _limit("name", fields["name"], ARCHIVE_NAME_MAX)
+    _limit("keeper_name", fields["keeper_name"], AGENT_NAME_MAX)
+    _limit("keeper_role", fields["keeper_role"], ROLE_MAX)
+    key = name_key(fields["name"])
     if key == "all":
         raise store.RegisterError("invalid", "The archive name is not valid, so choose a name other than all.")
-    if not re.fullmatch(r"[a-z][a-z0-9]{0,7}", fields["prefix"]):
+    if not store.PREFIX.fullmatch(fields["prefix"]):
         raise store.RegisterError("invalid", "The prefix is not valid, so start it with a lowercase letter and use up to seven more lowercase letters or digits.")
-    if any(_name_key(a["name"]) == key for a in entries):
+    if any(name_key(a["name"]) == key for a in entries):
         raise store.RegisterError("name_taken", "An archive already has that name, so choose another.")
     _check_prefix(entries, fields["prefix"])
     return dict(fields, status=fields["status"] or "active", added=day, keeper_since=day)
@@ -178,13 +174,16 @@ def _addition(entries, fields, day):
 
 def _update(entries, entry, fields):
     name, prefix = fields["name"], fields["prefix"]
-    if (name is not None and (not isinstance(name, str) or _name_key(name) != _name_key(entry["name"]))) or (
+    if (name is not None and (not isinstance(name, str) or name_key(name) != name_key(entry["name"]))) or (
         prefix is not None and prefix != entry["prefix"]
     ):
         raise store.RegisterError("fixed", "The name and prefix never change, so use the recorded ones.")
     if any(fields[k] is not None and fields[k] != entry[k] for k in ("keeper_role", "keeper_name")):
         raise store.RegisterError("keeper_fixed", "Nothing was changed, because the keeper is changed with `change_keeper`, on the operator's word.")
-    changed = [k for k in ("place", "holds", "status") if fields[k] is not None and fields[k] != entry[k]]
+    for key in ("place", "holds"):
+        if fields[key] is not None and not isinstance(fields[key], str):
+            raise store.RegisterError("invalid", f"The {key} argument is not valid, so give text.")
+    changed = [k for k in ("place", "holds", "status") if fields[k] is not None and fields[k] != entry.get(k)]
     if "status" in changed and fields["status"] == "active":
         _check_prefix(entries, entry["prefix"], entry)
     for key in changed:
@@ -201,12 +200,12 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
     with store.locked(folder):
         data = store.read(folder)
         access = _check_state(data, state)
-        _limit("as_role", as_role, 60)
-        if storage != "drive":
+        _limit("as_role", as_role, ROLE_MAX)
+        if storage != store.STORAGE:
             raise store.RegisterError("invalid", "The storage is not valid, so use drive.")
-        if not isinstance(root_id, str) or not root_id.strip():
+        if not valid_text(root_id):
             raise store.RegisterError("invalid", "The root_id is not valid, so give the folder id as root_id.")
-        if status not in (None, "active", "retired"):
+        if status is not None and status not in store.STATUSES:
             raise store.RegisterError("invalid", "The status is not valid, so give active or retired.")
         if data is None:
             return _start(folder, added=False, changed=[], archive=None)
@@ -238,14 +237,14 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
 
 
 def _named(index, name):
-    entry = index.get(_name_key(name))
+    entry = index.get(name_key(name))
     if entry is None:
         raise store.RegisterError("unknown_archive", f"The archive {name!r} is not registered, so call `archives` and use a listed name.")
     return entry
 
 
 def _access_list(index, current, give, take):
-    give_all = any(_name_key(name) == "all" for name in give)
+    give_all = any(name_key(name) == "all" for name in give)
     if give_all and len(give) != 1:
         raise store.RegisterError("invalid", "The give list is not valid, so give all on its own or list archive names.")
     if give_all:
@@ -271,17 +270,17 @@ def set_access(*, role, name, give: list[str] | None = None, take: list[str] | N
     with store.locked(folder):
         data = store.read(folder)
         _check_state(data, state, check_access=True)
-        _limit("role", role, 60)
-        _limit("as_role", as_role, 60)
-        _limit("name", name, 40)
+        _limit("role", role, ROLE_MAX)
+        _limit("as_role", as_role, ROLE_MAX)
+        _limit("name", name, AGENT_NAME_MAX)
         for field, names in (("give", give), ("take", take)):
             if names is not None and (not isinstance(names, list) or
-                                      not all(isinstance(n, str) and n.strip() for n in names)):
+                                      not all(valid_text(n) for n in names)):
                 raise store.RegisterError("invalid", f"The {field} argument is not valid, so give a list of archive names.")
         if data is None:
             return _start(folder, agent=None)
 
-        index = {_name_key(a["name"]): a for a in data["archives"]}
+        index = {name_key(a["name"]): a for a in data["archives"]}
         agent = _agent(data["agents"], role)
         current = agent["archives"] if agent else []
         access = _access_list(index, current, give or [], take or [])
@@ -309,16 +308,16 @@ def change_keeper(keeper_role, keeper_name, archive, state) -> dict:
     with store.locked(folder):
         data = store.read(folder)
         access = _check_state(data, state, approval=True)
-        _limit("keeper_role", keeper_role, 60)
-        _limit("keeper_name", keeper_name, 40)
-        _limit("archive", archive, 60)
+        _limit("keeper_role", keeper_role, ROLE_MAX)
+        _limit("keeper_name", keeper_name, AGENT_NAME_MAX)
+        _limit("archive", archive, ARCHIVE_NAME_MAX)
         if data is None:
             return _start(folder, changed=[], first=None)
 
-        if _name_key(archive) == "all":
+        if name_key(archive) == "all":
             candidates = [a for a in data["archives"] if a["status"] == "active"]
         else:
-            index = {_name_key(a["name"]): a for a in data["archives"]}
+            index = {name_key(a["name"]): a for a in data["archives"]}
             candidates = [_named(index, archive)]
         entries = [a for a in candidates if a["keeper_role"] != keeper_role]
         if not entries:

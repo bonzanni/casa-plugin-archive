@@ -1,4 +1,5 @@
 """Access answers and approved changes of keeper under the register lock."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -270,9 +271,10 @@ def test_the_old_keeper_is_a_reader_afterwards_and_archives_says_so(state):
 
 def test_change_keeper_tells_the_new_keeper_what_to_do_first(state):
     first = sentence(change(state)["first"])
-    assert "tidy-up" in first and "listing" in first and "before" in first and "first filing" in first
-    assert "without rebuilding any index" in first and "finish" in first
-    assert "next session" in first and "whole tidy-up" in first
+    assert first == (
+        "In each archive, run the tidy-up listing without rebuilding any index and finish "
+        "what it lists before your first filing, then run the whole tidy-up including the "
+        "rebuild at the start of your next session there.")
 
 
 def test_a_retired_archive_changes_keeper_by_name_and_not_by_all(state, tmp_path):
@@ -362,3 +364,68 @@ while True:
         "Test Holding BV": "keeper:12", **{f"Archive {i}": f"keeper:{i + 12}" for i in range(1, 4)}}
     assert data["revision"] == before["revision"] + 4
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_every_write_produces_a_readable_register(tmp_path, monkeypatch):
+    def checked():
+        data = store.read(tmp_path)
+        assert data == json.loads((tmp_path / store.FILE).read_bytes())
+        return store.state_of(data)
+
+    state = started(tmp_path, monkeypatch)
+    assert checked() == state
+    for i in range(8):
+        state = add(state, name=f"Archive {i}", root_id=f"root-{i}", prefix=f"a{i}")["state"]
+        checked()
+    for fields in [dict(place="Moved", holds="Other papers"), dict(status="retired"), dict(status="active")]:
+        register.register_archive(storage="drive", root_id="root-0", as_role=CALLER, state=checked(), **fields)
+    access(checked(), give=["Archive 1"])
+    access(checked(), give=["all"])
+    access(checked(), take=["Archive 2"])
+    change(checked(), "Archive 2")
+    change(checked(), "all")
+    checked()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can open a directory without read permission")
+def test_change_keeper_cannot_open_folder_for_sync(state, tmp_path):
+    tmp_path.chmod(0o300)
+    try:
+        refused("cannot_write", change, state)
+    finally:
+        tmp_path.chmod(0o700)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_directory_sync_failure_after_rename_still_returns_handover(state, tmp_path, monkeypatch):
+    fsync = os.fsync
+    synced = []
+
+    def fail_directory(fd):
+        if os.path.samestat(os.fstat(fd), tmp_path.stat()):
+            synced.append(fd)
+            raise OSError("directory sync failed")
+        fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fail_directory)
+    assert change(state)["first"]
+    assert synced and store.read(tmp_path)["archives"][0]["keeper_role"] == FINANCE
+
+
+@pytest.mark.parametrize("part", ["generation", "revision"])
+def test_set_access_refuses_stale_state_with_matching_access_revision(state, tmp_path, part):
+    data = store.read(tmp_path)
+    generation = data["generation"]
+    revision = data["revision"]
+    if part == "generation":
+        generation = "abcd" if generation != "abcd" else "efgh"
+    else:
+        revision -= 1
+    stale = f"{generation}-{revision}-{data['access_revision']}"
+    refused("stale", access, stale, give=[NAME])
+
+
+def test_change_keeper_limits_archive_before_matching(state):
+    padded = NAME.ljust(61)
+    assert "archive" in refused("invalid", change, state, padded)
+    assert change(state, padded[:60])["changed"] == [NAME]

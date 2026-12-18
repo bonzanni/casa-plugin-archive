@@ -590,9 +590,11 @@ def set_access(*, role: str, name: str, give: list[str] | None = None,
 
 @_tool
 def change_keeper(keeper_role: str, keeper_name: str, archive: str, state: str) -> str:
-    """Hand archives to a new keeper. On Casa this works only in a chat with
-    the operator. The first call tells you to wait for the operator's approval.
-    Once approved, make the same call again with exactly the same arguments.
+    """Hand archives to a new keeper, only on the operator's word. On Casa this
+    works only in a chat with the operator: the first call posts an approval
+    card and tells you to wait; once approved, make the same call again with
+    exactly the same arguments. Elsewhere there is no card and the call takes
+    effect at once, so call it only after the operator has said yes to this change.
 
     Arguments:
     - keeper_role: the new keeper's platform role.

@@ -98,7 +98,9 @@ def test_a_file_that_is_not_a_register_is_unreadable_not_empty(tmp_path, content
 def test_write_then_read_round_trips_and_keeps_unknown_keys(tmp_path):
     data = store.new_register()
     data["later"] = {"x": 1}
-    data["archives"].append({"name": "A", "new_field": 7})
+    data["archives"].append(dict(name="A", new_field=7, storage="drive", root_id="a", prefix="a",
+                                 keeper_role="r", keeper_name="Sam", status="active"))
+    data["agents"].append(dict(role="r", name="Sam", archives=["A"], extra=True))
     with store.locked(tmp_path):
         store.write(tmp_path, data)
     assert store.read(tmp_path) == data
@@ -232,7 +234,10 @@ def test_many_processes_adding_at_once_lose_nothing(tmp_path):
 for j in range(10):
     with store.locked(folder):
         data = store.read(folder) or store.new_register()
-        data["archives"].append({"name": f"{i}-{j}"})
+        name = f"{i}-{j}"
+        data["archives"].append(dict(name=name, storage="drive", root_id=name, prefix=f"a{i}x{j}",
+                                     keeper_role=name, keeper_name="Sam", status="active"))
+        data["agents"].append(dict(role=name, name="Sam", archives=[name]))
         store.write(folder, data)
 """
     with contextlib.ExitStack() as stack:

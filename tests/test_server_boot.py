@@ -36,7 +36,13 @@ def test_the_register_tools_keep_the_designs_argument_order():
     assert props["archives"] == ["as_role"]
 
 
+STANDING_LINE = ("Use before you answer anything from the operator's own or a company's papers (a contract, "
+                 "a deed, a tax paper, a policy, a certificate), or are handed such a paper: the documents are "
+                 "kept in archives, and the tool `archives` lists the ones kept here, where each is and which "
+                 "agent keeps it.")
+
+
 def test_the_archives_tool_description_starts_with_the_standing_line():
     import asyncio, archive_server
     d = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
-    assert " ".join(d["archives"].split()).startswith(archive_server.STANDING_LINE)
+    assert " ".join(d["archives"].split()).startswith(STANDING_LINE)

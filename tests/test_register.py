@@ -265,7 +265,7 @@ def test_archives_marks_keeper_reader_and_not_yours(tmp_path, state):
                                    keeper="Sam (specialist:law)", yours="keeper")]
     alex = dict(role=FINANCE, name="Alex", set="2026-12-21")
     data["agents"].append(alex)
-    for access, yours in [(["Other"], "not yours"), ("all", "reader"), ([NAME], "reader")]:
+    for access, yours in [([], "not yours"), ("all", "reader"), ([NAME], "reader")]:
         alex["archives"] = access
         (tmp_path / store.FILE).write_text(json.dumps(data))
         result = register.archives(FINANCE)
@@ -447,3 +447,22 @@ for j in range(5):
     assert len({a["prefix"] for a in data["archives"]}) == 40
     assert data["revision"] == 40
     assert sorted(a["role"] for a in data["agents"]) == [f"keeper:{i}" for i in range(8)]
+
+
+def test_optional_place_and_holds_can_be_added_later(tmp_path, state):
+    data = store.read(tmp_path)
+    for field in ("place", "holds"):
+        del data["archives"][0][field]
+    (tmp_path / store.FILE).write_text(json.dumps(data))
+    assert update(state, place="Moved", holds="Papers")["changed"] == ["place", "holds"]
+
+
+@pytest.mark.parametrize("field", ["place", "holds"])
+def test_updates_cannot_write_non_text(state, field):
+    refused("invalid", update, state, **{field: 1})
+
+
+def test_newer_register_does_not_apply_version_one_rules(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+    (tmp_path / store.FILE).write_text('{"register":2,"archives":[],"archives":[null]}')
+    assert register.archives(LAW)["register"] == "newer"

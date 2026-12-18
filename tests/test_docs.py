@@ -603,9 +603,15 @@ def test_the_baseline_is_byte_for_byte_the_text_released_in_0_1_1():
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
 
-def test_the_standing_line_stands_in_the_skills_description_and_the_archives_tool():
+STANDING_LINE = ("Use before you answer anything from the operator's own or a company's papers (a contract, "
+                 "a deed, a tax paper, a policy, a certificate), or are handed such a paper: the documents are "
+                 "kept in archives, and the tool `archives` lists the ones kept here, where each is and which "
+                 "agent keeps it.")
+
+
+def test_the_standing_line_is_in_the_skills_description():
     front = yaml.safe_load("\n".join(read("SKILL.md").splitlines()[1:read("SKILL.md").splitlines().index("---", 1)]))
-    assert archive_server.STANDING_LINE in " ".join(front["description"].split())
+    assert STANDING_LINE in " ".join(front["description"].split())
     assert front["description"].startswith("Use ")
 
 _LOOKUP_RULE = ("Call `archives` with your role before you look for an archive, and go to a registered archive by the "
@@ -742,3 +748,12 @@ def test_the_keeper_line_has_two_forms_and_the_readme_names_no_keeper_where_ther
 
 def test_the_changelog_carries_the_keeper_lines_as_a_step_of_the_upgrade():
     assert "Keeper: in the register of archives" in ref("changelog") and "README" in ref("changelog")
+
+
+def test_taking_over_starts_with_the_listing_and_defers_the_rebuild():
+    section = ref("register").split("## Taking over\n")[1].split("\n## ")[0]
+    assert " ".join(section.split()).startswith(
+        "An agent that becomes the keeper of an archive runs the tidy-up's listing there "
+        "(unfinished filings, orphans, duplicate ids, two cards with one original, what is in "
+        "`_inbox/`) before its first filing, without rebuilding any index, and finishes what it lists. "
+        "It runs the whole tidy-up, the rebuild included, at the start of its next session in that archive.")
