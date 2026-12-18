@@ -266,3 +266,11 @@ for j in range(10):
     names = [entry["name"] for entry in store.read(tmp_path)["archives"]]
     assert len(names) == 120
     assert set(names) == {f"{i}-{j}" for i in range(12) for j in range(10)}
+
+
+def test_unknown_numbers_and_non_bmp_text_read_in_another_process(tmp_path):
+    data = dict(store.new_register(), later={"🔑": [{"numbers": [0.1, -0.0, 1e-7, 2**80]}]})
+    with store.locked(tmp_path):
+        store.write(tmp_path, data)
+    with _child(tmp_path, f"assert store.read(folder) == {data!r}") as child:
+        assert child.wait(timeout=5) == 0

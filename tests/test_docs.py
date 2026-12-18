@@ -4,13 +4,16 @@ The skill and its references are what an agent reads; these tests keep the
 worked examples valid and the stated names, values and limits equal to the
 ones the tools enforce.
 """
+import asyncio
 import hashlib
 import re
 from pathlib import Path
 
 import json
 
+import pytest
 import yaml
+from mcp.server.mcpserver.exceptions import ToolError
 
 import archive_server
 import index
@@ -672,7 +675,9 @@ _REFUSALS = [   # in register.md, a table "When a tool refuses" with the columns
     ("the register changed", ["`archives` again", "only where what you now see still calls for it", "check the present fact"]),
     ("was lost",             ["tell the operator", "says who keeps"]),
     ("has been started",     ["call again", "tell the operator"]),
-    ("cannot be read",       ["file nothing", "register nothing", "tell the operator", "Home Assistant backup"]),
+    ("cannot be read",       ["file nothing", "register nothing",
+                               "tell the operator, who restores the file from the Home Assistant backup "
+                               "(it cannot be repaired by editing it)"]),
     ("must be updated",      ["tell the operator"]),
     ("is busy",              ["try again"]),
     ("the keeper is changed with `change_keeper`", ["only on the operator's word", "exactly the same"]),
@@ -685,11 +690,31 @@ _REFUSALS = [   # in register.md, a table "When a tool refuses" with the columns
     ("is not a state",       ["`archives` again"]),
     ("never change",         ["keep the recorded name and prefix"]),
     ("is not valid",         ["correct the argument"]),
+    ("Check the arguments",  ["Correct it and call again"]),
     ("could not be written", ["tell the operator"]),
 ]
 
+def _refusal_rows():
+    return _rows(ref("register").split("## When a tool refuses")[1].split("\n## ")[0])
+
+
+def test_served_argument_refusal_matches_one_row():
+    args = dict(role="reader", name="Alex", as_role="assistant", state="0", give=7)
+    with pytest.raises(ToolError) as caught:
+        asyncio.run(archive_server.mcp.call_tool("set_access", args))
+    sentence = str(caught.value).removeprefix("Error executing tool set_access: ")
+    assert sentence.startswith("Check the arguments") and sentence.endswith(".")
+    matches = []
+    for first, action in _refusal_rows():
+        quoted = re.match(r'"([^"]+)"', first)
+        if quoted and re.fullmatch(re.escape(quoted[1]).replace(r"\.\.\.", ".*"), sentence):
+            matches.append(action)
+    assert len(matches) == 1, sentence
+    assert "Correct it and call again" in matches[0]
+
+
 def test_the_register_reference_says_what_to_do_after_each_refusal():
-    rows = _rows(ref("register").split("## When a tool refuses")[1].split("\n## ")[0])
+    rows = _refusal_rows()
     for said, must in _REFUSALS:
         hit = [r for r in rows if said in r[0]]
         assert len(hit) == 1, said

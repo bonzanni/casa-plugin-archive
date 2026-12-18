@@ -438,3 +438,41 @@ def test_change_keeper_limits_archive_before_matching(state):
     padded = NAME.ljust(61)
     assert "archive" in refused("invalid", change, state, padded)
     assert change(state, padded[:60])["changed"] == [NAME]
+
+
+@pytest.fixture
+def colliding_names(state, monkeypatch):
+    add(state, **OTHER)
+    original = store.name_key
+
+    def fold(name):
+        key = original(name)
+        return original(NAME) if key == "other" else key
+
+    monkeypatch.setattr(store, "name_key", fold)
+    monkeypatch.setattr(register, "name_key", fold)
+    assert register.archives(CALLER)["register"] == "ok"
+
+
+@pytest.mark.parametrize("chosen,remaining", [(NAME, "Other"), ("Other", NAME)])
+def test_exact_name_wins_after_unicode_change(colliding_names, chosen, remaining):
+    spelling = f" {chosen} "
+    assert access(look(), give=[spelling])["agent"]["archives"] == [chosen]
+    assert access(look(), give=[" ALL "], take=[spelling])["agent"]["archives"] == [remaining]
+    assert change(look(), spelling)["changed"] == [chosen]
+    entries = register.archives(CALLER)["archives"]
+    assert {a["name"]: a["keeper_role"] for a in entries} == {chosen: FINANCE, remaining: LAW}
+    root = next(a["root_id"] for a in entries if a["name"] == chosen)
+    result = register.register_archive(storage="drive", root_id=root, name=spelling,
+                                       place="Moved", state=look(), as_role=CALLER)
+    assert result["archive"]["name"] == chosen
+
+
+def test_ambiguous_name_never_selects_an_archive(colliding_names):
+    state = look()
+    for field in ("give", "take"):
+        refused("unknown_archive", access, state, **{field: ["OTHER"]})
+    refused("unknown_archive", change, state, "OTHER")
+    refused("unknown_archive", add, state, name="OTHER", place="Moved")
+    refused("fixed", add, state, name="Other", place="Moved")
+    refused("name_taken", add, state, **{**THIRD, "name": "OTHER"})

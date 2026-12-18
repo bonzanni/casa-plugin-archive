@@ -79,8 +79,8 @@ def _valid_v1(data: dict) -> bool:
                        for k in ("place", "holds", "added", "keeper_since"))):
             return False
         folder = (entry["storage"], entry["root_id"])
-        key = name_key(entry["name"])
-        if folder in folders or key == "all" or key in names:
+        key = entry["name"].strip()
+        if folder in folders or name_key(key) == "all" or key in names:
             return False
         folders.add(folder)
         names.add(key)
@@ -113,6 +113,12 @@ def _checksum(data: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _file_bytes(data: dict, check: str) -> bytes:
+    # Sorting every object makes key order verifiable even after parsing.
+    return json.dumps(dict(data, check=check), sort_keys=True, ensure_ascii=False,
+                      indent=1, allow_nan=False).encode("utf-8")
+
+
 def _unique_keys(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -127,13 +133,14 @@ def _reject_constant(value):
 def read(folder: Path) -> dict | None:
     """Read one complete version without creating a folder or taking a lock."""
     try:
-        with (folder / FILE).open(encoding="utf-8") as source:
-            data = json.load(source, object_pairs_hook=_unique_keys, parse_constant=_reject_constant)
+        raw = (folder / FILE).read_bytes()
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys, parse_constant=_reject_constant)
         if not isinstance(data, dict) or type(data.get("register")) is not int or data["register"] < 1:
             raise RegisterError("unreadable", _UNREADABLE)
         if data["register"] == 1:
             check = data.pop("check", None)
-            if not isinstance(check, str) or check != _checksum(data) or not _valid_v1(data):
+            if (not isinstance(check, str) or check != _checksum(data) or not _valid_v1(data)
+                    or len(data["changes"]) > KEEP_CHANGES or raw != _file_bytes(data, check)):
                 raise RegisterError("unreadable", _UNREADABLE)
         return data
     except FileNotFoundError:
@@ -209,9 +216,9 @@ def write(folder: Path, data: dict) -> None:
     try:
         data = dict(data, changes=data["changes"][-KEEP_CHANGES:])
         data.pop("check", None)
-        data["check"] = _checksum(data)
-        with temp.open("w", encoding="utf-8") as target:
-            json.dump(data, target, ensure_ascii=False, indent=1, allow_nan=False)
+        raw = _file_bytes(data, _checksum(data))
+        with temp.open("wb") as target:
+            target.write(raw)
             target.flush()
             os.fsync(target.fileno())
         directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)

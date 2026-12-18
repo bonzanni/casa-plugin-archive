@@ -174,7 +174,8 @@ def _addition(entries, fields, day):
 
 def _update(entries, entry, fields):
     name, prefix = fields["name"], fields["prefix"]
-    if (name is not None and (not isinstance(name, str) or name_key(name) != name_key(entry["name"]))) or (
+    if (name is not None and (not isinstance(name, str) or name_key(name) != name_key(entry["name"])
+                              or _named(entries, name) is not entry)) or (
         prefix is not None and prefix != entry["prefix"]
     ):
         raise store.RegisterError("fixed", "The name and prefix never change, so use the recorded ones.")
@@ -236,28 +237,34 @@ def register_archive(*, name=None, storage, root_id, place=None, prefix=None, ho
                     added=added, changed=changed, archive=entry, note=note)
 
 
-def _named(index, name):
-    entry = index.get(name_key(name))
-    if entry is None:
-        raise store.RegisterError("unknown_archive", f"The archive {name!r} is not registered, so call `archives` and use a listed name.")
-    return entry
+def _named(entries, name):
+    # A Unicode update can make formerly distinct names fold together.
+    exact = name.strip()
+    for entry in entries:
+        if entry["name"].strip() == exact:
+            return entry
+    key = name_key(name)
+    matches = [entry for entry in entries if name_key(entry["name"]) == key]
+    if len(matches) == 1:
+        return matches[0]
+    raise store.RegisterError("unknown_archive", f"The archive {name!r} is not registered, so call `archives` and use a listed name.")
 
 
-def _access_list(index, current, give, take):
+def _access_list(entries, current, give, take):
     give_all = any(name_key(name) == "all" for name in give)
     if give_all and len(give) != 1:
         raise store.RegisterError("invalid", "The give list is not valid, so give all on its own or list archive names.")
     if give_all:
         current = "all"
     else:
-        additions = [_named(index, name)["name"] for name in give]
+        additions = [_named(entries, name)["name"] for name in give]
         if current != "all":
             current = list(dict.fromkeys([*current, *additions]))
     if not take:
         return current
-    removed = {_named(index, name)["name"] for name in take}
+    removed = {_named(entries, name)["name"] for name in take}
     if current == "all":
-        current = [entry["name"] for entry in index.values()]
+        current = [entry["name"] for entry in entries]
     return [name for name in current if name not in removed]
 
 
@@ -280,10 +287,9 @@ def set_access(*, role, name, give: list[str] | None = None, take: list[str] | N
         if data is None:
             return _start(folder, agent=None)
 
-        index = {name_key(a["name"]): a for a in data["archives"]}
         agent = _agent(data["agents"], role)
         current = agent["archives"] if agent else []
-        access = _access_list(index, current, give or [], take or [])
+        access = _access_list(data["archives"], current, give or [], take or [])
         if access != "all":
             for entry in data["archives"]:
                 if entry["keeper_role"] == role and entry["name"] not in access:
@@ -317,8 +323,7 @@ def change_keeper(keeper_role, keeper_name, archive, state) -> dict:
         if name_key(archive) == "all":
             candidates = [a for a in data["archives"] if a["status"] == "active"]
         else:
-            index = {name_key(a["name"]): a for a in data["archives"]}
-            candidates = [_named(index, archive)]
+            candidates = [_named(data["archives"], archive)]
         entries = [a for a in candidates if a["keeper_role"] != keeper_role]
         if not entries:
             raise store.RegisterError("nothing_to_change", "There is nothing to change, so call `archives` to check the keepers.")

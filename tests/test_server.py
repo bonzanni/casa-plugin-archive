@@ -645,7 +645,7 @@ def _damaged_registers():
     yield case("nonempty-zero-revision", revision=0)
     yield case("revision-below-count", archives=[archive, other], agents=agents)
     yield case("same-folder", revision=2, archives=[archive, dict(other, root_id=archive["root_id"])], agents=agents)
-    yield case("same-name", revision=2, archives=[archive, dict(other, name=" test HOLDING bv ", status="retired")], agents=agents)
+    yield case("same-name", revision=2, archives=[archive, dict(other, name=f" {ARCHIVE} ", status="retired")], agents=agents)
     yield case("same-prefix", revision=2, archives=[archive, dict(other, prefix="th")], agents=agents)
     yield case("same-role", agents=[agent, agent])
     yield case("long-agent-role", agents=[agent, dict(agent, role="r" * 61)])
@@ -678,6 +678,25 @@ def assert_unreadable(path, raw, old_state):
             assert refusal(tool, dict(args, state=state)) == (
                 "The register cannot be read, so tell the operator and try again later.")
             assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("old,new", [
+    (b"0.12345678901234564", b"0.12345678901234563"),
+    (b"\n", b"\r\n"),
+    (b'"a": 1,\n  "b": 2', b'"b": 2,\n  "a": 1'),
+    ("é".encode(), b"\\u00e9"),
+], ids=["decimal", "whitespace", "key-order", "escape"])
+def test_equivalent_json_edits_are_unreadable(data_folder, listed, old, new):
+    path = data_folder / "register.json"
+    data = json.loads(path.read_bytes())
+    del data["check"]
+    data["later"] = dict(a=1, b=2, number=0.12345678901234564, text="é")
+    path.write_bytes(checked_bytes(data))
+    state = served("set_access", dict(ACCESS, give=[ARCHIVE], state=listed))["state"]
+    original = path.read_bytes()
+    edited = original.replace(old, new, 1)
+    assert edited != original and json.loads(edited) == json.loads(original)
+    assert_unreadable(path, edited, state)
 
 
 def test_null_archive_over_stdio_is_unreadable(data_folder, listed):

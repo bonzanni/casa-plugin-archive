@@ -35,4 +35,4 @@ def checked_bytes(data):
 
     canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     check = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    return json.dumps(dict(data, check=check)).encode()
+    return json.dumps(dict(data, check=check), sort_keys=True, ensure_ascii=False, indent=1).encode()
