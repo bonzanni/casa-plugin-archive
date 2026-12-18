@@ -67,7 +67,7 @@ What is accepted: a filing the old keeper had in hand when the keeper changed ru
 
 **Lost** (an install restored without its backup): `archives` answers with an empty register, or a write says the register was lost or has been started, while archives exist. The archives are untouched: find and read them by their GUIDEs. Nobody files in an archive until it is registered again, and the operator says who keeps each; no card is asked, because no keeper is recorded. Search Drive for their GUIDEs and put the whole list to the operator at once, so that none is left out and its name later given to a new archive.
 
-**Unreadable** (a damaged file, a read that fails): no tool writes. Read by the GUIDEs, file nothing, register nothing, and tell the operator. The file is restored from the Home Assistant backup or repaired by hand; nothing is registered anew while it cannot be read.
+**Unreadable** (a damaged file, one changed by hand, a read that fails): no tool writes. Read by the GUIDEs, file nothing, register nothing, and tell the operator. The operator restores the file from the Home Assistant backup; it carries a checksum of its own content, so it cannot be repaired by editing it. Nothing is registered anew while it cannot be read.
 
 **Restored from an older backup**: it names the keepers of that day. A keeper change approved since then is gone and is asked again.
 
@@ -77,10 +77,10 @@ A refusal is one sentence, and the call changed nothing. Find its words in the f
 
 | The tool says | What you do |
 |---|---|
-| "... because the register changed ..." | Call `archives` again and repeat your change only where what you now see still calls for it. Where what you meant to change has been changed meanwhile, check the present fact (in Drive, or with the operator) first. A refused `change_keeper` is asked again, with a new card |
+| "... because the register changed ..." | Call `archives` again and repeat your change only where what you now see still calls for it. Where what you meant to change has been changed meanwhile, check the present fact (in Drive, or with the operator) first. A refused `change_keeper` needs the operator's word again: on Casa that is a new card |
 | "The register was lost ..." | Do not register on your own: tell the operator, and register each archive again once the operator says who keeps it |
 | "... has been started ..." (an answer, not a refusal) | Nothing was added: call again with the state it gives. If you expected archives in the register, it was lost: tell the operator |
-| "The register cannot be read ..." | Read by the GUIDEs, file nothing, register nothing, and tell the operator; the file is restored from the Home Assistant backup or repaired by hand. Try again later |
+| "The register cannot be read ..." | Read by the GUIDEs, file nothing, register nothing, and tell the operator, who restores the file from the Home Assistant backup (it cannot be repaired by editing it). Try again later |
 | "The plugin must be updated ..." | Change nothing; tell the operator that the plugin must be updated |
 | "The register is busy ..." | Wait a moment and try again |
 | "... because the keeper is changed with `change_keeper` ..." | The archive has a keeper already. Another keeper is recorded only on the operator's word, with `change_keeper`, and once it is approved you make exactly the same call again |
@@ -88,7 +88,7 @@ A refusal is one sentence, and the call changed nothing. Find its words in the f
 | "An archive already has that name ..." | The name is another archive's: settle it with the operator before anything else is done |
 | "An active archive already has that prefix ..." | Choose another prefix with the operator, or find out why two archives share one; a registered archive's own prefix never changes, so one made active again waits until the other is retired |
 | "The archive ... is not registered ..." | Call `archives` and use the name as it gives it |
-| "There is nothing to change ..." | That role keeps it already. Call `archives` again and look before you say who keeps the archive |
+| "There is nothing to change ..." | That role already keeps every archive you named, or `all` found no active archive to hand over. Call `archives` again and look before you say who keeps the archive |
 | "This platform keeps no register ..." | The keeper is the agent its GUIDE names; go by the GUIDE |
 | "That is not a state ..." | Call `archives` again and pass the state it gives, as text |
 | "The name and prefix never change ..." | Leave them out of an update, or give them as recorded: you keep the recorded name and prefix |
