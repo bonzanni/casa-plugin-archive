@@ -95,6 +95,7 @@ A refusal is one sentence, and the call changed nothing. Find its words in the f
 | "The ... is not valid ..." | The sentence names the argument and what it must be: correct the argument and call again |
 | "The register could not be written ..." | Nothing changed: tell the operator, and try again later |
 | "Check the arguments: ..." | An argument is missing, not one the tool takes, or of the wrong kind, and the sentence names it. Correct it and call again |
+| "The register call failed ..." | Something unforeseen went wrong inside the tool. Tell the operator and try again later; do not work around it |
 
 ## Where there is no register
 

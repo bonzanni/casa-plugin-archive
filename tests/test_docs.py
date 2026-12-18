@@ -694,7 +694,16 @@ _REFUSALS = [   # in register.md, a table "When a tool refuses" with the columns
     ("is not valid",         ["correct the argument"]),
     ("Check the arguments",  ["Correct it and call again"]),
     ("could not be written", ["tell the operator"]),
+    ("The register call failed", ["Tell the operator and try again later"]),
 ]
+
+
+def test_an_agent_already_made_keeper_is_asked_only_about_archives_it_does_not_keep():
+    readme = " ".join((_SKILL.parent.parent / "README.md").read_text(encoding="utf-8").split())
+    assert ("An agent you have already made a keeper asks only the first, and only if there are archives "
+            "it does not keep.") in readme
+    assert ("If you were made a keeper before you were ever asked, you file in what you keep and, where there are "
+            "archives you do not keep, still ask whether you get all of those or only some.") in " ".join(ref("register").split())
 
 def _refusal_rows():
     return _rows(ref("register").split("## When a tool refuses")[1].split("\n## ")[0])
