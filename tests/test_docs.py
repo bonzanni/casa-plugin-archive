@@ -843,6 +843,6 @@ def test_only_the_term_is_open_on_review():
 def test_a_new_guide_parks_nothing_waiting_for_a_decision():
     # Live check 2026-12-19: a keeper filled "where those go" with "waits in _inbox/", then asked about a portrait.
     guide = ref("guide-template")
-    assert "Nothing waits in this archive for a decision: an item in doubt stays where it came from" in guide
+    assert "never brings an item into the archive to wait for a decision: an item in doubt stays where it came from" in guide
     assert "where those go" not in guide and "reviews what is in `_inbox/`" not in guide
-    assert "nothing waits in the archive for a decision" in ref("changelog")
+    assert "never brings an item into the archive to wait for a decision" in ref("changelog")
