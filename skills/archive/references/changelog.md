@@ -17,7 +17,7 @@ The baseline is the set of rules an archive follows. It has its own whole-number
 
 For an archive on the text of 2026-12-16, propose one batch to the operator. Say in the proposal that **the keeper and every reader must run plugin 0.3.0 or later before the first swap**. On Casa the operator updates every copy, the resident's and each specialist's, before agreeing. An older reader can miss an open change and take the new PDF for the old one before the card is rewritten.
 
-- Give the GUIDE the four floors from `guide-template`, and its sentence on year folders (a year folder holds originals and the record's other PDFs), where the GUIDE keeps year folders. Line 3 stays as it is.
+- Give the GUIDE the four floors from `guide-template`, and its sentence on year folders (a year folder holds originals and the record's other PDFs), where the GUIDE keeps year folders, and the sentence under “Does not hold” that nothing waits in the archive for a decision (a GUIDE line that parks doubtful items in `_inbox/` or elsewhere goes). Line 3 stays as it is.
 - Bring “What you may change”, “Adding a document” and the sentence on year folders in the archive's README into line with `readme-template`.
 - Count the old signed copies to swap or keep as stages (`corrections`), or say “none”. Name doubtful ones separately and leave them alone.
 - List the cards on `review` with a proposed class for each, or say “none”.

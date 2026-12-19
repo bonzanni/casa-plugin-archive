@@ -13,9 +13,9 @@ These are the rules of this archive. An agent reads this file before it reads or
 - Keeper: {the name the agent goes by, then its role as its platform names it in brackets, as in: Sam (specialist:law)}. An agent is the keeper when the role in brackets is its own; the name is for people and may change. The keeper files, edits and tidies; every other agent only reads, and hands a document for this archive to the keeper.
 - Id prefix: `{prefix, for example th}`
 - Holds: {which documents belong here}
-- Does not hold: {which do not, and where those go}
+- Does not hold: {which do not, and the archive that holds them, where another does}. Nothing waits in this archive for a decision: an item in doubt stays where it came from, and the keeper asks the operator.
 - Place: {where the root folder is in Drive}. Can also be read by: {who}
-- Inbox: the keeper reviews what is in `_inbox/` {when: "when the operator asks", or a day, such as "every Monday"}
+- Inbox: the keeper files what is in `_inbox/` {when: "when the operator asks", or a day, such as "every Monday"}
 - Approved by the operator on {YYYY-MM-DD}
 
 ## Sections
