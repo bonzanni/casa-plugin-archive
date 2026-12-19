@@ -516,6 +516,16 @@ def test_signed_stages_and_old_signed_copies_are_readable(role):
     assert check_card(with_copy(role)) == []
 
 
+def test_an_old_signed_copy_with_role_and_path_only_still_has_its_row():
+    # Cards written before 0.3.0 may list a signed copy without its file details.
+    text = card().replace('files:\n', '''files:
+  - role: "signed-copy"
+    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.signed-copy.pdf"
+''')
+    assert check_card(text) == []
+    assert "2026-06-30_share-purchase-agreement_th-91be07.pdf" in index_row(text)
+
+
 def test_two_originals_are_a_problem():
     finding, = check_card(with_copy("original"))
     assert (finding.level, finding.code) == ("problem", "multiple_originals")
