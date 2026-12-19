@@ -19,3 +19,8 @@ def test_an_unknown_name_is_refused_with_the_valid_names(name):
     message = str(e.value)
     assert all(n in message for n in references.NAMES)
     assert "\n" not in message and not message.startswith("'") and message.endswith(".")
+
+
+def test_corrections_is_available_by_name():
+    assert "corrections" in references.NAMES
+    assert read_reference("corrections").startswith("# Corrections and signed copies")

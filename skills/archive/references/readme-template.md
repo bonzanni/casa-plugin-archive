@@ -13,26 +13,26 @@ As of {YYYY-MM-DD}. This folder is the document archive of {owner}. It holds {wh
 | `00-Notes` | {name} | Summaries the assistant wrote from the documents; each says which documents it rests on |
 | `_inbox` | | New documents waiting to be filed |
 
-Each numbered folder of documents has one `INDEX.md`: a table of all its documents. Open it to see what is there. Where such a folder is divided into year folders (`2025`, `2026`), those hold the originals and nothing else, and the one table covers every year.
+Each numbered folder of documents has one `INDEX.md`: a table of all its documents. Open it to see what is there. Where such a folder is divided into year folders (`2025`, `2026`), those hold the originals and each record's other PDFs, and the one table covers every year.
 
 ## Finding a document
 
 - Browse to the folder and open its `INDEX.md`, or ask the assistant.
 - Every document has a short code at the end of its file name, such as `th-91be07`. Typing that code in Drive's search finds the document and everything that belongs to it, even if it was moved.
-- Every document has a card, a file with the same name ending in `.md` (what the document is, in a few lines), and a file ending in `.text.md` (its full text, page by page). Both are in the folder `_records` of the document's numbered folder: beside the document, or one level up when the document is in a year folder.
+- Every document has a card, a file with the same name ending in `.md` (what the document is, in a few lines). Each PDF also has a file ending in `.text.md` (its full text, page by page). Both are in the folder `_records` of the document's numbered folder: beside the document, or one level up when the document is in a year folder.
 
 ## Adding a document
 
 - **Send it to the assistant in chat, with a caption** that says what you want, such as "file this". A file sent with no caption is only stored: nothing happens until you ask.
 - **Drop a large file (over 8 MB) straight into `_inbox`** in Drive. Chat does not take files that large. {one of these two sentences: "The assistant looks in `_inbox` every Monday." (with the real day), or "Tell the assistant when you have put something there."}
-- The assistant tells you in one line where the document went. It asks you a question only when it really cannot tell where a document belongs or what it is.
+- The assistant tells you where each document went or why it was left out. It asks only when the answer matters and it cannot tell, including whether something belongs at all. For one document it asks straight away. For a batch it files what fits and sends one report with the open questions grouped together and a suggestion for each group. Anything in doubt stays where it came from.
 
 ## What you may change
 
 - **You may edit a card** (a `.md` file in `_records`): open it in Google Docs and correct what is wrong. What you write stands.
-- Leave the originals as they are. They are locked on purpose, so that a document in this archive is always exactly the document that was filed.
+- Leave the originals as they are. They are locked on purpose, so that a document in this archive is always exactly the document that was filed. The assistant can correct cards, move documents and rename files without asking.
 - Leave the `.text.md` files to the assistant, and keep the code at the end of a file name.
-- Nothing is ever deleted here unless you say so yourself.
+- The assistant may bin an exact copy of an original that stays here. Otherwise nothing leaves unless you say so in conversation. “Take th-91be07 out” is enough. When a retention period ends, the assistant asks you. Removed files stay in Drive's bin for 30 days.
 
 ## Paper originals and contacts
 

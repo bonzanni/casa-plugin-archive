@@ -7,7 +7,7 @@ Draft from what you find, and ask only what you cannot find. The operator should
 ## Look first
 
 - The documents themselves: the folder the operator points at, what waits in an `_inbox/`, what they sent. What kinds are there, in which languages, for which person or company, over which years?
-- How they are arranged today: existing folder names are the owner's own vocabulary, so reuse them.
+- The names of existing folders as hints to the owner's vocabulary. The papers decide what sections to propose.
 - What the operator has already said about the archive, here or earlier.
 - Which agents are installed now, and which of them can write to Drive: the keeper is one of those.
 - Where in Drive the archive would sit, and who can already open that place (Drive `get_folder_tree`, `search_files`, `get_file_permissions`).
@@ -16,7 +16,7 @@ Draft from what you find, and ask only what you cannot find. The operator should
 
 1. **Scope.** Which documents belong and which do not, and where the ones that do not belong go. One archive per owner: a company and a person get one each.
 2. **Name, owner and id prefix.** The archive's name is the first line of its GUIDE, and once the archive is registered it never changes. Before you propose a name, search Drive for a GUIDE that already bears it (Drive `search_files`, `title contains 'GUIDE'`): an archive can exist that the register does not list. A search can miss a file, so the proposal also asks the operator whether another archive already goes by that name; a clash is settled with the operator first. The prefix starts every record id (`th-91be07`): a lowercase letter, then up to seven lowercase letters or digits. Two or three letters taken from the owner's name are enough. It never changes afterwards. The archives one operator has take different prefixes, so that their ids are told apart at a glance; a prefix still does not prove which archive a card is in.
-3. **Sections**, in the owner's vocabulary. Numbered folders (`10-Corporate`), about ten at the root, at most three levels deep, year folders for the originals where a section is yearly (`30-Tax/2025/`), and `90-Matters` for deals, disputes and projects that start and end. Two starting points, to cut to what the documents show:
+3. **Sections**, from the papers themselves, in the owner's vocabulary. Numbered folders (`10-Corporate`), about ten at the root, at most three levels deep, year folders for the originals where a section is yearly (`30-Tax/2025/`), and `90-Matters` for deals, disputes and projects that start and end. Two starting points, to cut to what the documents show:
    - a company: `10-Corporate`, `20-Annual-accounts`, `30-Tax`, `40-Banking-finance`, `50-Contracts`, `60-Participations`, `70-Advice-correspondence`, `80-Insurance`, `90-Matters`;
    - a person: `10-Identity-civil`, `20-Estate`, `30-Property-mortgage`, `40-Banking-investments`, `50-Insurance-pensions`, `60-Tax`, `70-Work-income`, `80-Contracts-subscriptions`, `90-Matters`.
 4. **Local rules.** Extra card fields a section needs (a contract's `notice_period`), kinds of document the baseline's `type` list does not name, and local retention. A local kind is not a new `type` value: the list is closed and `check` refuses any other value, so such a document is filed as `other` with a `type_note` saying what it is, and the GUIDE lists the notes in use. Retention may only be longer than the baseline's, never shorter. Give each local rule its reason, so a later reader can tell whether it still applies. The template carries a default rule for restricted records (which personal details make a record `restricted`): ask whether it fits this archive as it stands, or should be wider or narrower.
@@ -29,13 +29,13 @@ Draft from what you find, and ask only what you cannot find. The operator should
 
 Fill in `guide-template` and `readme-template` and send both to the operator in one message, with what you assumed and what you could not find. A part only the operator can fill stays "to be filled by the operator". For example:
 
-> Here is the archive I propose for Test Holding B.V.; the GUIDE and README are below. I took the sections from your existing folders and left out insurance, because there are no such documents. Two things I could not find: should board minutes get their own section or sit in 10-Corporate? And should I look in `_inbox/` every Monday, or only when you ask?
+> Here is the archive I propose for Test Holding B.V.; the GUIDE and README are below. I took the sections from the papers I read and left out insurance, because there are no such documents. Two things I could not find: should board minutes get their own section or sit in 10-Corporate? And should I look in `_inbox/` every Monday, or only when you ask?
 
 When the operator has approved, build the empty archive with Drive `create_file` (a folder is `contentMimeType` "application/vnd.google-apps.folder"; a text file is `textContent` with `contentMimeType` "text/markdown"):
 
 - the root folder, with `README.md`, `GUIDE.md` and the root `INDEX.md` (the map of sections);
 - `_inbox/` and `00-Notes/`;
-- each section folder, with `_records/` and an `INDEX.md` that has its title, the `Generated from` line with `0 records`, the header row, and under it the separator line `|---|---|---|---|---|---|---|`, which the first filing needs to find (`baseline-v1` shows the form; run `check` on it). A yearly section gets exactly the same, once: its one `_records/` and one `INDEX.md` serve all its years, and its year folders hold originals only and are made when a year's first document is filed;
+- each section folder, with `_records/` and an `INDEX.md` that has its title, the `Generated from` line with `0 records`, the header row, and under it the separator line `|---|---|---|---|---|---|---|`, which the first filing needs to find (`baseline-v1` shows the form; run `check` on it). A yearly section gets exactly the same, once: its one `_records/` and one `INDEX.md` serve all its years, and its year folders hold originals and each record's other PDFs and are made when a year's first document is filed;
 - `_archive/` with `baseline-v1.md`, which is the text `read_reference` gives for `baseline-v1`, word for word, and `log/` with the month's first line (`guide`, "archive defined, approved by the operator").
 
 On a platform that keeps a register of archives, register it last: `archives` with your role gives the register's state, then `register_archive` with the GUIDE's name and prefix, `storage` "drive", the root folder's id, its place, what it holds, and the keeper the operator approved (reference `register`). Then tell the operator, briefly, that the archive is ready and how to add a document.

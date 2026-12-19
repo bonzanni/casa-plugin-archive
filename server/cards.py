@@ -283,7 +283,7 @@ def _entry_findings(n: int, entry) -> list[Finding]:
 
     A block of fields, each holding one value. A ``role`` from the vocabulary.
     A ``path`` that ends in the file's name. What its role asks for: a
-    ``text`` entry its ``text_status``, an ``original`` its ``format``,
+    ``text`` entry its ``text_status``, an ``original`` or ``partly-signed`` entry its ``format``,
     ``bytes`` and full ``sha256``. A value that is empty or only spaces is not
     there; a value of the wrong shape is reported as that, and as nothing else.
     """
@@ -308,13 +308,14 @@ def _entry_findings(n: int, entry) -> list[Finding]:
         if isinstance(value, str) and value.strip() and value not in allowed:
             out.append(_problem(f"bad_value:{key}",
                                 f"{where}.{key} is {value!r}; expected one of: " + ", ".join(sorted(allowed))))
-    if role == "original":
+    if role in ("original", "partly-signed"):
         lacking = [key for key in ("format", "bytes") if _blank(entry.get(key))]
         sha = entry.get("sha256")
         if _blank(sha) or (isinstance(sha, str) and not _SHA256.fullmatch(sha)):
             lacking.append("sha256 (64 hex characters)")
         if lacking:
-            out.append(_problem("no_original", f"{where}: the original lacks " + ", ".join(lacking)))
+            code = "no_original" if role == "original" else "incomplete_stage"
+            out.append(_problem(code, f"{where}: the {role} file lacks " + ", ".join(lacking)))
     return out
 
 
@@ -377,8 +378,10 @@ def _header_findings(header: dict) -> list[Finding]:
         else:
             for n, entry in enumerate(files):
                 out.extend(_entry_findings(n, entry))
-            if not any(isinstance(entry, dict) and entry.get("role") == "original" for entry in files):
-                out.append(_problem("no_original", "files needs an entry with role \"original\""))
+            originals = sum(isinstance(entry, dict) and entry.get("role") == "original" for entry in files)
+            if originals != 1:
+                code = "no_original" if not originals else "multiple_originals"
+                out.append(_problem(code, 'files needs exactly one entry with role "original"'))
     return out
 
 
@@ -408,6 +411,28 @@ def _heading_findings(body: str) -> list[Finding]:
     lines = {line.rstrip() for line in unescape(body).split("\n")}
     return [_problem(f"missing_heading:{name}", f"the body needs a \"## {name}\" heading")
             for name in HEADINGS if f"## {name}" not in lines]
+
+
+def _history_findings(body: str) -> list[Finding]:
+    pending: dict[str, int] = {}
+    in_history = False
+    for line in unescape(body).splitlines():
+        if line.startswith("## "):
+            in_history = line.rstrip() == "## History"
+        if not in_history:
+            continue
+        fields = line.split("|", 3)
+        if len(fields) != 4:
+            continue
+        verb, note = fields[2].strip(), fields[3].lstrip()
+        if note.startswith("under way:"):
+            pending[verb] = pending.get(verb, 0) + 1
+        elif note.startswith("done:") and pending.get(verb):
+            pending[verb] -= 1
+    return [Finding("warning", "change_unfinished",
+                    f"History: a {verb} change is under way and not done; finish it before anything else "
+                    "changes this card (SKILL, A change in several writes)")
+            for verb, count in pending.items() if count]
 
 
 def check_card(text: str, file_name: str | None = None) -> list[Finding]:
@@ -446,6 +471,8 @@ def check_card(text: str, file_name: str | None = None) -> list[Finding]:
     elif body is not None:
         out.extend(_heading_findings(body))
 
+    if body is not None:
+        out.extend(_history_findings(body))
     if len(_without_history(text).encode("utf-8", errors="replace")) > vocab.CARD_WARN_BYTES:
         out.append(Finding("warning", "too_big",
                            f"the card is over {vocab.CARD_WARN_BYTES} bytes without its History; shorten the summary"))

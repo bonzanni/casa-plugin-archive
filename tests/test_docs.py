@@ -296,7 +296,7 @@ def test_the_skill_says_how_to_write_a_blank_page_and_end_a_log_line():
 
 
 def test_every_text_says_a_section_has_one_records_folder_and_one_index():
-    # Always: a year folder holds originals only, and a section whose index is
+    # Always: a year folder holds originals and other PDFs, and a section whose index is
     # full is split into two sections, never into year folders with their own.
     texts = {"SKILL.md": read("SKILL.md"), **{name: ref(name) for name in (
         "baseline-v1", "define-archive", "guide-template", "readme-template", "migrate-legacy")}}
@@ -309,7 +309,7 @@ def test_every_text_says_a_section_has_one_records_folder_and_one_index():
         if name != "readme-template":                  # the page for people need not say how a section is split
             assert re.search(r"split into two( sections)?\b", text), name
     baseline = texts["baseline-v1"]
-    assert "originals only" in baseline.split("```")[1]                  # the layout
+    assert "originals and their other PDFs" in baseline.split("```")[1]                  # the layout
     indexes = baseline[baseline.index("## Indexes"):baseline.index("<!-- index-example -->")]
     for words in ("always has one `_records/` and one `INDEX.md`", "split into two sections", "proposes it to the operator",
                   "`index_row`", "root `INDEX.md`"):
@@ -371,15 +371,17 @@ def test_readme_names_every_tool_and_the_limits():
 
 # --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
 
-_TEXT_LINE = "Text of 2026-12-16 (plugin 0.1.1)"
+_TEXT_LINE = "Text of 2026-12-19 (plugin 0.3.0)"
 
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    assert _TEXT_LINE == "Text of 2026-12-16 (plugin 0.1.1)"   # the release in which the text last changed
+    assert _TEXT_LINE == "Text of 2026-12-19 (plugin 0.3.0)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
+    assert "## Upgrading an archive to the text of 2026-12-19" in changelog
+    assert "the keeper and every reader must run plugin 0.3.0 or later before the first swap" in changelog
     assert "## Upgrading an archive to the text of 2026-12-16" in changelog
     # The upgrade, in the design's terms: the exception for reasons 4 to 8 and pages left out on purpose.
     for words in ("reasons 4 to 8 or in `small_images`", "a page left out on purpose", "`source_sha256`",
@@ -520,8 +522,8 @@ def test_the_re_read_corrects_the_text_copy_and_the_names_too():
     rule = next(line for line in ref("baseline-v1").splitlines() if line.startswith("9. **A filing ends with a re-read.**"))
     for words in ("`set_page_text` writes the page", "`upload_file_revision`", "the text entry's `text_status` as the last `set_page_text` returned it",
                   "A corrected `date` changes everything the filing took from it", "lock it again",
-                  "the original moves to that year's folder where the section has year folders",
-                  "its row moves to that year's table where the index has year tables; otherwise the row is replaced where it stands"):
+                  "every listed file, including every stage and text copy",
+                  "Its row moves to that year's table where the index has year tables; otherwise the row is replaced where it stands"):
         assert words in rule, words
     step = next(line for line in read("SKILL.md").splitlines() if line.startswith("5. **Tell the operator"))
     assert "on the stored card and in the stored text copy" in step and "rule 9" in step
@@ -599,9 +601,9 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
             assert wrong not in text, (name, wrong)
 
 
-def test_the_baseline_is_byte_for_byte_the_text_released_in_0_1_1():
+def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "6357c82463f8aa43a4593d448ab9a82cee3e00ceaf80f3279236eef1be3593fd"
+    assert hashlib.sha256(data).hexdigest() == "1ce256395f42360f2212833cf1972e12a1755203ac22da6e5c89d8ee790984a3"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -808,6 +810,31 @@ def test_taking_over_starts_with_the_listing_and_defers_the_rebuild():
     section = ref("register").split("## Taking over\n")[1].split("\n## ")[0]
     assert " ".join(section.split()).startswith(
         "An agent that becomes the keeper of an archive runs the tidy-up's listing there "
-        "(unfinished filings, orphans, duplicate ids, two cards with one original, what is in "
-        "`_inbox/`) before its first filing, without rebuilding any index, and finishes what it lists. "
+        "(unfinished filings and open changes, orphans, duplicate ids, two cards with one original, what is in "
+        "`_inbox/`) before its first filing, without rebuilding any index, and finishes open changes first "
+        "(`corrections`) and finishes or reports the rest. "
         "It runs the whole tidy-up, the rebuild included, at the start of its next session in that archive.")
+
+
+def test_corrections_and_removal_floors():
+    skill = read("SKILL.md")
+    assert "1. **Originals are never altered.**" in skill
+    assert "3. **Nothing leaves the archive without the operator's word, except an exact duplicate.**" in skill
+
+
+def test_a_plan_stays_open_until_its_own_last_write():
+    base = ref("baseline-v1")
+    assert "Each `under way:` needs its own later `done:` of the same verb" in base
+    assert "Last on the card write `done:`" in base
+
+
+def test_stage_names_follow_the_order_of_arrival():
+    base = ref("baseline-v1")
+    for suffix in ("", "-2"):
+        for extension in ("pdf", "text.md"):
+            assert f"`{{base}}.partly-signed{suffix}.{extension}`" in base
+    assert "Never change or reuse a number" in base
+
+
+def test_only_the_term_is_open_on_review():
+    assert "`review` (it belongs here. How long to keep it is still open)" in ref("baseline-v1")
