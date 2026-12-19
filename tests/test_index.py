@@ -1,7 +1,7 @@
 import pytest
 
 from cards import CardError, check_card
-from fixtures import card, index_with, missing_card
+from fixtures import SHA256, card, index_with, missing_card
 from index import HEADER_ROW, check_index, index_row
 
 
@@ -294,3 +294,12 @@ def test_the_new_warnings_are_never_problems():
     text = text.rstrip("\n") + "\nth-000009 | 2026-06-30 | A | contract | final | B | c.pdf |\n"
     assert {level for level, _ in levels(text)} == {"warning"}
     assert sorted(code.split(":")[0] for _, code in levels(text)) == ["indented_line", "repeated_separator", "row_without_pipe"]
+
+
+def test_row_uses_the_only_original_even_during_a_change():
+    stage = card().split("files:")[1].split('  - role: "text"')[0]
+    stage = stage.replace('"original"', '"partly-signed"').replace('.pdf"', '.partly-signed.pdf"')
+    text = card().replace("files:\n", "files:" + stage.replace(SHA256, "a" * 64)) + "- 2026-12-19 | keeper | edit | under way: swap\n"
+    assert index_row(text) == index_row(card())
+    with pytest.raises(CardError):
+        index_row(text.replace('"partly-signed"', '"original"'))

@@ -10,7 +10,7 @@ TYPES = frozenset({
     "advice", "report", "decision", "other",
 })
 STATUSES = frozenset({"draft", "final", "superseded", "withdrawn", "missing"})
-ROLES = frozenset({"original", "signed-copy", "source", "translation", "text", "attachment"})
+ROLES = frozenset({"original", "partly-signed", "signed-copy", "source", "translation", "text", "attachment"})
 RETENTION = frozenset({
     "permanent", "entity-life", "admin-7y", "realestate-10y", "private-5y", "review",
 })

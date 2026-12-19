@@ -59,7 +59,7 @@ Known limit: no tool changes the name a keeper goes by while its role stays the 
 
 ## Taking over
 
-An agent that becomes the keeper of an archive runs the tidy-up's listing there (unfinished filings, orphans, duplicate ids, two cards with one original, what is in `_inbox/`) before its first filing, without rebuilding any index, and finishes what it lists. It runs the whole tidy-up, the rebuild included, at the start of its next session in that archive.
+An agent that becomes the keeper of an archive runs the tidy-up's listing there (unfinished filings and open changes, orphans, duplicate ids, two cards with one original, what is in `_inbox/`) before its first filing, without rebuilding any index, and finishes open changes first (`corrections`) and finishes or reports the rest. It runs the whole tidy-up, the rebuild included, at the start of its next session in that archive.
 
 What is accepted: a filing the old keeper had in hand when the keeper changed runs to its end, so for the length of one filing two agents can write. That harms nothing a tidy-up does not show: a document both were given can end with two cards, which the new keeper's second tidy-up lists and merges. The take-over does not rebuild an index because a rebuild while a filing finishes can drop that filing's row until the next tidy-up; that is so with a single keeper too, and is filed as #23.
 

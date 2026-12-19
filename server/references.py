@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-NAMES = ("baseline-v1", "define-archive", "guide-template", "readme-template",
+NAMES = ("baseline-v1", "corrections", "define-archive", "guide-template", "readme-template",
          "changelog", "migrate-legacy", "register")
 
 _DIR = Path(__file__).resolve().parent.parent / "skills" / "archive" / "references"

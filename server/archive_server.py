@@ -217,11 +217,12 @@ def read_reference(name: str) -> str:
     dated), how to define a new archive, the GUIDE.md and README.md templates,
     the baseline changelog (what each revision of the text changed, and what to
     do in an archive filed under an earlier text), how to convert a legacy
-    archive, or the register of archives (who keeps which archive, and what to
-    do when a register tool refuses).
+    archive, how to correct records and add signed copies, or the register
+    of archives (who keeps which archive, and what to do when a register tool
+    refuses).
 
     Arguments:
-    - name: one of "baseline-v1", "define-archive", "guide-template",
+    - name: one of "baseline-v1", "corrections", "define-archive", "guide-template",
       "readme-template", "changelog", "migrate-legacy", "register" (no ".md",
       no folder).
 
@@ -447,7 +448,9 @@ def check(text: str, file_name: str | None = None) -> str:
     has its shape (one value, or a list of values), every file entry has a role
     and a path that ends in the file's name, vocabulary values are valid, the id
     is well formed and matches the file name, and the card's size without its
-    History (a warning). For an index: the header row with its separator line,
+    History (a warning). A held record needs exactly one original. Each original
+    and partly-signed entry needs sha256, format and bytes. An unfinished change
+    in History gives a warning. For an index: the header row with its separator line,
     row and size limits, broken cells, duplicate ids, a stale record count (a
     warning), and lines Markdown shows otherwise than they are read (warnings):
     a table line indented with a tab or four spaces, a second separator line

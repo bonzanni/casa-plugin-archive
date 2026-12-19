@@ -268,7 +268,7 @@ def test_check_never_changes_input_and_never_raises_on_odd_input():
 def test_vocab_values():
     assert vocab.BASELINE == "casa-archive v1"
     assert vocab.STATUSES == {"draft", "final", "superseded", "withdrawn", "missing"}
-    assert vocab.ROLES == {"original", "signed-copy", "source", "translation", "text", "attachment"}
+    assert vocab.ROLES == {"original", "partly-signed", "signed-copy", "source", "translation", "text", "attachment"}
     assert vocab.ACCESS == {"normal", "restricted"}
     assert vocab.TEXT_STATUSES == {"text-layer", "scan", "partial", "none"}
     assert vocab.RETENTION == {"permanent", "entity-life", "admin-7y", "realestate-10y", "private-5y", "review"}
@@ -499,3 +499,74 @@ def test_vocab_names_every_field_of_the_baseline_table_once():
 def test_the_bad_name_message_uses_the_skills_placeholder_notation():
     message = check_card(card(), "wrong.pdf")[0].message
     assert "{date}_{slug}_{id}.md" in message and "<" not in message
+
+
+def with_copy(role="partly-signed"):
+    return card().replace('files:\n', f'''files:
+  - role: "{role}"
+    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.{role}.pdf"
+    format: "application/pdf"
+    bytes: "41000"
+    sha256: "{'a' * 64}"
+''')
+
+
+@pytest.mark.parametrize("role", ["partly-signed", "signed-copy"])
+def test_signed_stages_and_old_signed_copies_are_readable(role):
+    assert check_card(with_copy(role)) == []
+
+
+def test_an_old_signed_copy_with_role_and_path_only_still_has_its_row():
+    # Cards written before 0.3.0 may list a signed copy without its file details.
+    text = card().replace('files:\n', '''files:
+  - role: "signed-copy"
+    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.signed-copy.pdf"
+''')
+    assert check_card(text) == []
+    assert "2026-06-30_share-purchase-agreement_th-91be07.pdf" in index_row(text)
+
+
+def test_two_originals_are_a_problem():
+    finding, = check_card(with_copy("original"))
+    assert (finding.level, finding.code) == ("problem", "multiple_originals")
+
+
+@pytest.mark.parametrize("field", ["sha256", "format", "bytes"])
+def test_a_stage_needs_its_own_file_details(field):
+    text = with_copy()
+    line = next(line for line in text.splitlines() if line.startswith(f"    {field}:"))
+    finding, = check_card(text.replace(line + "\n", "", 1))
+    assert finding.level == "problem" and finding.code == "incomplete_stage"
+    assert field in finding.message
+
+
+def test_a_stage_needs_a_full_hash():
+    assert codes(with_copy().replace("a" * 64, "a" * 63)) == ["incomplete_stage"]
+
+
+def event(verb, note):
+    return f"- 2026-12-19 | specialist:law | {verb} | {note}\n"
+
+
+def test_changes_close_in_order_and_only_for_their_own_verb():
+    start = event("move", "under way: to identity")
+    end = event("move", "done: in identity")
+    text = card() + end + start + event("edit", "done: corrected") + event("file", "later")
+    warning = Finding("warning", "change_unfinished",
+                      "History: a move change is under way and not done; finish it before anything else "
+                      "changes this card (SKILL, A change in several writes)")
+    assert check_card(text) == [warning]
+    assert check_card(text + end) == []
+    assert check_card(text + start) == [warning]
+    assert check_card(text + start + end) == [warning]
+    assert check_card(text + start + end + end) == []
+    assert codes(text + event("rename", "under way: date")) == ["change_unfinished"] * 2
+
+
+def test_only_history_counts_and_docs_can_escape_it():
+    start = event("trash", "under way: take out")
+    text = card().replace("## History", start + r"\## History")
+    assert check_card(text) == []
+    escaped = (text + start).replace("|", r"\|")
+    assert codes(escaped) == ["change_unfinished"]
+    assert check_card(escaped + event("trash", "done: removed").replace("|", r"\|")) == []

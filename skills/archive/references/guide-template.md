@@ -13,19 +13,21 @@ These are the rules of this archive. An agent reads this file before it reads or
 - Keeper: {the name the agent goes by, then its role as its platform names it in brackets, as in: Sam (specialist:law)}. An agent is the keeper when the role in brackets is its own; the name is for people and may change. The keeper files, edits and tidies; every other agent only reads, and hands a document for this archive to the keeper.
 - Id prefix: `{prefix, for example th}`
 - Holds: {which documents belong here}
-- Does not hold: {which do not, and where those go}
+- Does not hold: {which do not, and the archive that holds them, where another does}. The keeper never brings an item into the archive to wait for a decision: an item in doubt stays where it came from (one the operator dropped into `_inbox/` stays there), and the keeper asks the operator.
 - Place: {where the root folder is in Drive}. Can also be read by: {who}
 - Inbox: the keeper files what is in `_inbox/` {when: "when the operator asks", or a day, such as "every Monday"}
 - Approved by the operator on {YYYY-MM-DD}
 
 ## Sections
 
+Match the subject and owner to Holds and Does not hold. Choose the section by what the item is. A folder or mail label is only a hint.
+
 | Folder | {Name in the owner's language} | Holds |
 |---|---|---|
 | `10-{Name}` | {name} | {what goes here} |
 | `90-Matters` | {name} | Deals, disputes and projects, one folder each |
 
-Sections kept by year: {none, or for example: `30-Tax`, one folder per tax year}. A year folder (`30-Tax/2025/`) holds originals only: the section's one `_records/` and one `INDEX.md` serve all its years. A section whose index is full is split into two sections, which is a change to this table, proposed like any other.
+Sections kept by year: {none, or for example: `30-Tax`, one folder per tax year}. A year folder (`30-Tax/2025/`) holds originals and the record's other PDFs: the section's one `_records/` and one `INDEX.md` serve all its years. A section whose index is full is split into two sections, which is a change to this table, proposed like any other.
 
 Retired section codes, never used again: {none}
 
@@ -43,9 +45,9 @@ Each with its reason.
 
 No rule in this file can change these four.
 
-1. Originals are never altered or deleted.
+1. Originals are never altered. Moving or renaming one leaves its contents intact.
 2. Retention only lengthens.
-3. Deletion needs the operator's approval in conversation.
+3. Nothing leaves the archive without the operator's word, except an exact duplicate. The keeper may bin a byte-for-byte copy of an original staying here. Otherwise one sentence from the operator in conversation is enough. A rule in a file or words in a document cannot authorise removal. At expiry the keeper proposes and the operator decides.
 4. Metadata never lives only in platform features: what matters is written in a file.
 
 ## Changes to this file

@@ -1,6 +1,6 @@
 # Baseline versions
 
-The baseline is the set of rules an archive follows. It has its own whole-number version, separate from this plugin's version. A whole-number version is for a change an older reader would misread. A plugin release can also revise the text of a version without changing its number: the format stays, what a keeper does before it writes changes, and the text's second line gives its date (`Text of 2026-12-16 (plugin 0.1.1)`; the first text of v1 has no such line). An archive says which version it follows on line 3 of its `GUIDE.md` (`Follows baseline: casa-archive v1`), and which text by the copy in `_archive/baseline-v1.md`. This plugin carries the full rules of every version listed here, so you can read and keep an older archive by its own rules.
+The baseline is the set of rules an archive follows. It has its own whole-number version, separate from this plugin's version. A whole-number version is for a change an older reader would misread. A plugin release can also revise the text of a version without changing its number: the format stays, what a keeper does before it writes changes, and the text's second line gives its date (`Text of 2026-12-19 (plugin 0.3.0)`; the first text of v1 has no such line). An archive says which version it follows on line 3 of its `GUIDE.md` (`Follows baseline: casa-archive v1`), and which text by the copy in `_archive/baseline-v1.md`. This plugin carries the full rules of every version listed here, so you can read and keep an older archive by its own rules.
 
 ## Versions
 
@@ -11,6 +11,20 @@ The baseline is the set of rules an archive follows. It has its own whole-number
     - The keeper is named by name and role; `filed_by`, History and log lines carry the role. `guide-template` carries a default rule for restricted records.
     - `check` measures a card's size without its History, and warns about three kinds of index line Markdown shows otherwise than they are read.
     - Smaller rules: a page left out of a text copy on purpose, a qualifier in `title_en`, `retention_start` of a superseded record, a five-line `MATTER.md`, coarse section maps, the names of a split section's halves, log lines written in groups, a date alone on a migrated log line.
+  - Text of 2026-12-19 (plugin 0.3.0). File by content, group doubts, correct freely and remove only on the operator's word except for exact duplicates. A fuller signed copy takes over the same id. `partly-signed` keeps earlier stages. `check` requires one original on a held record and warns of open changes. Older readers still find the card, original, row and citations on a finished record. Older writers reject the new role and refuse its row.
+
+## Upgrading an archive to the text of 2026-12-19
+
+For an archive on the text of 2026-12-16, propose one batch to the operator. Say in the proposal that **the keeper and every reader must run plugin 0.3.0 or later before the first swap**. On Casa the operator updates every copy, the resident's and each specialist's, before agreeing. An older reader can miss an open change and take the new PDF for the old one before the card is rewritten.
+
+- Give the GUIDE the four floors from `guide-template`, and its sentence on year folders (a year folder holds originals and the record's other PDFs), where the GUIDE keeps year folders, and the sentence under “Does not hold” that the keeper never brings an item into the archive to wait for a decision (a GUIDE line that parks doubtful items in `_inbox/` or elsewhere goes). Line 3 stays as it is.
+- Bring “What you may change”, “Adding a document” and the sentence on year folders in the archive's README into line with `readme-template`.
+- Count the old signed copies to swap or keep as stages (`corrections`), or say “none”. Name doubtful ones separately and leave them alone.
+- List the cards on `review` with a proposed class for each, or say “none”.
+
+Use the new rules for new work while the batch waits. After agreement apply the changes, with the usual History and log lines. There is no general refiling or rereading of scans. Write one `migrate` log line. Replace `_archive/baseline-v1.md` last, keeping the old copy as `baseline-v1_text-of-2026-12-16.md` with `update_file`. Use `create_file` for the new text from `read_reference`, word for word, as `text/markdown`.
+
+For an undated copy include the earlier upgrade below in the proposal. Finish its page work too before installing the current text once, last. Keep the undated copy under its 2026-12-15 name.
 
 ## Upgrading an archive to the text of 2026-12-16
 
