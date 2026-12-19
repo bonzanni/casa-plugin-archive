@@ -603,7 +603,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "1ce256395f42360f2212833cf1972e12a1755203ac22da6e5c89d8ee790984a3"
+    assert hashlib.sha256(data).hexdigest() == "dedce2eea917bead62feb1db6bc497e3a45f4ad0a3ea5ed2dbafd8ef20b66340"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------

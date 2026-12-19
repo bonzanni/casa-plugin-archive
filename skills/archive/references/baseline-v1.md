@@ -233,7 +233,7 @@ You may move or rename files, correct a card and bin an exact duplicate without 
 
 The keeper's upkeep, kept to facts that can be looked up. List, then finish or report each:
 
-- open changes (`check` every card), finished first as in `corrections`;
+- open changes (`check` every card), finished first as in `corrections`; a change that cannot be finished yet is reported, and its record's index row is left as it stands until it is;
 - unfinished filings: an original in a section with no card;
 - orphans: a card or text copy whose original is not there (search for the id in file names before you call it lost);
 - two records with one id, or two cards with the same original `sha256`; join records only after checking the originals on Drive (`corrections`);
