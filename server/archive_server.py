@@ -106,6 +106,9 @@ def _configure_arguments(tool) -> None:
     metadata = _ToolMetadata
     if tool.name in {"archives", "register_archive", "set_access", "change_keeper"}:
         metadata = _RegisterMetadata
+    elif tool.name in {"read_reference", "pdf_to_text", "page_image", "set_page_text", "check", "index_row"}:
+        # As for register tools, JSON-looking text (even "null") is literal.
+        metadata = _RegisterMetadata
     tool.fn_metadata = metadata(**dict(tool.fn_metadata))
     model = tool.fn_metadata.arg_model
     strict = type(model.__name__, (model,), {"model_config": ConfigDict(extra="forbid")})
