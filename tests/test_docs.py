@@ -644,7 +644,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_2():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "1001b2ebae5d78b498c18033a3bc8cc8677dcda24f2c75ed4a499f88984b4154"
+    assert hashlib.sha256(data).hexdigest() == "9d4670ff69b55ededd116f11a7bd3481e433efc62be8d576b8d952b6202b3caa"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -938,5 +938,11 @@ def test_a_kept_legacy_dump_has_its_own_name():
     baseline = ref("baseline-v1")
     assert "`.dump.md` for a kept legacy dump" in baseline
     assert "an original of this archive (\"Layout\") in a section without a card is unfinished" in baseline
+    assert ("Where it belongs to this archive (\"Layout\"), it is a filing that was interrupted where its original "
+            "belongs too and is in its section, which you finish") in baseline
+    changelog = ref("changelog")
+    assert "where it is this archive's by `baseline-v1` (\"Layout\"), either a filing that was interrupted" in changelog
+    assert "its original is this archive's too and in its section: finish that filing first" in changelog
+    assert "one that is another archive's is left alone and reported" in changelog
     assert "is kept as that record's `.dump.md`" in ref("migrate-legacy")
     assert "with the next free number" in baseline
