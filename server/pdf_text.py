@@ -290,11 +290,11 @@ def _page(doc: pymupdf.Document, index: int) -> pymupdf.Page:
     a negative one. Only the document in memory changes; it is never saved."""
     xref = doc.page_xref(index)
     kind, value = doc.xref_get_key(xref, "UserUnit")
-    if kind == "xref":  # the number stored as an object of its own
-        kind, value = "float", doc.xref_object(int(value.split()[0]), compressed=True)
     try:
+        if kind == "xref":  # the number stored as an object of its own
+            kind, value = "float", doc.xref_object(int(value.split()[0]), compressed=True)
         wrong = kind in ("int", "float") and float(value) <= 0
-    except ValueError:
+    except (ValueError, RuntimeError):  # no number there, or no such object: MuPDF reads the page as it is
         wrong = False
     if wrong:
         doc.xref_set_key(xref, "UserUnit", "1")

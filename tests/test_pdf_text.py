@@ -100,14 +100,14 @@ def test_the_image_share_does_not_depend_on_the_rotation(rotate):
     assert _states(c) == ["unreadable"] and c.look_at == [1] and c.text_copy.pages[0].body == "Stamped"
 
 
-def _unit_pdf(unit):
+def _unit_pdf(unit, stored="0"):
     content = _text("Visible line", y=340) + _text("Second line", y=320)
     pdf = raw_pdf([(400, 400, 0, content)], page=f"/UserUnit {unit}" if unit not in ("", "indirect") else "")
     if unit != "indirect":
         return pdf
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
         number = doc.get_new_xref()
-        doc.update_object(number, "0")
+        doc.update_object(number, stored)
         doc.xref_set_key(doc.page_xref(0), "UserUnit", f"{number} 0 R")
         return doc.tobytes()
 
@@ -137,6 +137,34 @@ def test_other_units_keep_their_text_and_size(unit, side):
     pdf = _unit_pdf(unit)
     assert _body(pdf) == "Visible line\nSecond line"
     assert _pixels(pdf)[:2] == (side, side)
+
+
+def test_a_unit_stored_apart_that_is_no_number_is_left_alone():
+    pdf = _unit_pdf("indirect", "(bad)")
+    assert _body(pdf) == "Visible line\nSecond line"
+    assert _pixels(pdf)[:2] == (1112, 1112)
+
+
+@pytest.mark.parametrize("target", ["999 0 R", "0 0 R"])
+def test_a_unit_that_points_at_no_object_is_left_alone(target):
+    with pymupdf.open(stream=_unit_pdf(""), filetype="pdf") as doc:
+        doc.xref_set_key(doc.page_xref(0), "UserUnit", target)
+        pdf = doc.tobytes()
+    assert _body(pdf) == "Visible line\nSecond line"
+    assert _pixels(pdf)[:2] == (1112, 1112)
+
+
+def test_a_unit_written_as_text_is_not_rewritten():
+    with pymupdf.open(stream=_unit_pdf("(0)"), filetype="pdf") as doc:
+        before = doc.xref_get_key(doc.page_xref(0), "UserUnit")
+        pdf_text._page(doc, 0)
+        assert doc.xref_get_key(doc.page_xref(0), "UserUnit") == before == ("string", "0")
+
+
+def test_a_page_without_text_is_not_searched_for_a_stencil(monkeypatch):
+    monkeypatch.setattr(pdf_text, "_stencil", lambda page: pytest.fail("looked for a stencil on a page with no text"))
+    c = _convert(raw_pdf([(400, 400, 0, "")]))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
 
 
 @pytest.mark.parametrize("unit", [1, 4])
