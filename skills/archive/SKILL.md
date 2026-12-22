@@ -7,7 +7,7 @@ description: "Use when the operator asks you to file, keep or archive a document
 
 An archive is a folder of documents kept for a person or a company, laid out so that any agent and any person can find a document and know how far to trust what is written about it. Each document is kept as its **original** file, which never changes, with a **record card** (a small Markdown file that says what the document is; the card is the record) and a **text copy** (the full text, with a line `[p.N]` before each page, so that anything can be cited by page). Each section folder has an **`INDEX.md`**: a table with one row per card, there only to lead you to the card.
 
-The archive lives in Google Drive, and you reach it with the Drive plugin's tools. This plugin never touches Drive. Its tools do the mechanical parts (`pdf_to_text`, `page_image`, `set_page_text`, `check`, `index_row`), and `read_reference` opens the reference files listed at the end. A file passes between the two plugins as the `handoff_path` a tool returns: you pass it from tool to tool, and your own file tools cannot open it, so a text copy is read through Drive once it is uploaded, or a page at a time with `page_image`. "The operator" is the person you work for. In the names and queries below, a part in curly brackets, such as `{id}`, stands for a value and is written without the brackets; in `YYYY-MM` and `[p.N]` the capital letters stand for digits.
+The archive lives in Google Drive, and you reach it with the Drive plugin's tools. This plugin never touches Drive. Its tools do the mechanical parts (`pdf_to_text`, `page_image`, `set_page_text`, `check`, `index_row`), and `read_reference` opens the reference files listed at the end. A file passes between the two plugins as the `handoff_path` a tool returns: you pass it from tool to tool. Read a text copy through Drive once it is uploaded, or a page at a time with `page_image`; on Casa 0.397.5 or later with `Read` in your role, your file tool also opens its `text_path`. "The operator" is the person you work for. In the names and queries below, a part in curly brackets, such as `{id}`, stands for a value and is written without the brackets; in `YYYY-MM` and `[p.N]` the capital letters stand for digits.
 
 ## Four floors
 
@@ -39,9 +39,9 @@ If the register does not list the archive, find its GUIDE with Drive `search_fil
 | a newer version than you know | read (cards, indexes and citations stay compatible); do not write; hand the document to the archive's keeper |
 | no version | treat it as a legacy archive: its GUIDE (or README) governs; suggest adopting the baseline at the next upkeep |
 
-Each agent carries its own copy of this skill, so agents on different versions sharing one archive is normal, not an error.
+Each agent carries its own copy of this skill, so agents on different versions sharing one archive is normal.
 
-Your v1 is `Text of 2026-12-19 (plugin 0.3.0)`. With the GUIDE read `_archive/baseline-v1.md` line 2. Earlier or undated: use yours and propose `changelog`'s batch as keeper. Only before 2026-12-16 (including undated) might `scan` mean a scanner's reading: warn when relying on it.
+Your v1 is `Text of 2026-12-22 (plugin 0.3.1)`. With the GUIDE read `_archive/baseline-v1.md` line 2. Earlier, undated or missing: use yours and follow `changelog` as keeper. Only before 2026-12-16 (including undated) might `scan` mean a scanner's reading: warn when relying on it.
 
 ## The keeper
 
@@ -58,7 +58,7 @@ Go from the root `INDEX.md` to the section's `INDEX.md`, to the card in that sec
 
 Use the current original's text. Name a stage you cite (th-7c21e4, signed by the lender only, p.6). Cite as `(th-91be07 p.4 clause 4)`: the id, the page, then the clause as printed. Ids never change; paths and Drive links do, so do not cite those. Where the exact words carry legal weight, quote them in the document's own language, except from a restricted record when the answer goes to someone else (above). To find a clause, use the card's section map if it has one. To find the page of a phrase, Drive `read_file_content` on the text copy with `find` (the words) and `heading` "[p." (Drive plugin 0.4.0 or later) gives each place with the nearest line above it that starts like a page marker. That line is a candidate, not yet the page: a line of the document that begins like a marker (`\[p.9]`) can come back in its place, as can a line cut off after 200 characters. Before you cite a page from it, read the text at that place (`offset`) and take the page from the marker line above it. Without `find`, read the text copy: `read_file_content` gives a long text in parts of about 23 KB, each naming the `offset` of the next: read on to the end before you say what is or is not there. Read the text copy, not the PDF: Google's own reading of a PDF stops at page 80 without saying so, and is a machine's reading, never a page's text.
 
-Three things you will meet. Where a card's entry says `text_status` "none", that file has no page-marked text: read it through Drive as best you can, cite it without a page, and say so. An index row whose File cell starts `missing:` is a document the archive expects and does not hold; its card says where the original is. A file that a person opened in Google Docs comes back with a backslash before `[`, `]`, `|` and a full stop that follows a digit: read `\[p.1\]` as `[p.1]` and `1\.` as `1.`.
+Where a card's entry says `text_status` "none", that file has no page-marked text: read it through Drive as best you can, cite it without a page, and say so. An index row whose File cell starts `missing:` is a document the archive expects and does not hold; its card says where the original is. A file that a person opened in Google Docs comes back with a backslash before `[`, `]`, `|` and a full stop that follows a digit: read `\[p.1\]` as `[p.1]` and `1\.` as `1.`.
 
 ## Filing
 
@@ -111,7 +111,7 @@ Open one with `read_reference` and its name.
 | `define-archive` | the operator wants a new archive: you define it with them before anything is filed |
 | `guide-template` | you write a new archive's `GUIDE.md` |
 | `readme-template` | you write a new archive's `README.md`, the page people start from |
-| `changelog` | a GUIDE declares a version other than v1, the archive's `_archive/baseline-v1.md` is dated earlier than your `baseline-v1` (or carries no date), or you are about to propose an upgrade |
+| `changelog` | a GUIDE declares a version other than v1, the archive's `_archive/baseline-v1.md` is dated earlier than your `baseline-v1` (or carries no date), or you are about to upgrade one |
 | `migrate-legacy` | an existing folder of documents that follows no baseline is to become an archive |
 | `register` | you register an archive (`register_archive`), set access or change a keeper, you have just become an archive's keeper, or a register tool refuses |
 | `corrections` | you correct, remove, join, add a signed copy or finish a change |

@@ -174,7 +174,30 @@ def test_the_check_description_names_the_history_and_the_index_warnings():
 
 
 def test_the_read_reference_description_names_the_dated_baseline_text():
-    assert "what to do in an archive filed under an earlier text" in _description(read_reference)
+    text = _description(read_reference)
+    assert "what to do in an archive filed under an earlier text" in text
+    assert "as_file" in text and "never type" in text
+
+
+def test_read_reference_serves_an_optional_boolean_and_hands_over_the_baseline(handoff):
+    tools = asyncio.run(archive_server.mcp.list_tools())
+    schema = next(t.input_schema for t in tools if t.name == "read_reference")
+    assert schema["required"] == ["name"]
+    field = schema["properties"]["as_file"]
+    assert field["type"] == "boolean" and field["default"] is False
+    result = asyncio.run(archive_server.mcp.call_tool("read_reference", {"name": "baseline-v1", "as_file": True}))
+    reply = json.loads(result.content[0].text)
+    expected = (ROOT / "skills/archive/references/baseline-v1.md").read_bytes()
+    assert casa_handoff.capture(reply["handoff_path"]) == ("baseline-v1.md", expected)
+
+
+@pytest.mark.parametrize("value", ["true", "yes", 1, None])
+def test_read_reference_refuses_a_non_boolean_without_publishing(value, handoff):
+    with pytest.raises(ToolError) as caught:
+        asyncio.run(archive_server.mcp.call_tool("read_reference", {"name": "baseline-v1", "as_file": value}))
+    assert str(caught.value).removeprefix("Error executing tool read_reference: ") == (
+        "Check the arguments: as_file must be true or false.")
+    assert not list(handoff.iterdir())
 
 
 def test_every_description_names_each_parameter():

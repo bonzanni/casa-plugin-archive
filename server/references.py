@@ -14,8 +14,16 @@ NAMES = ("baseline-v1", "corrections", "define-archive", "guide-template", "read
 _DIR = Path(__file__).resolve().parent.parent / "skills" / "archive" / "references"
 
 
-def read(name: str) -> str:
-    """The text of reference ``name``; an unknown name raises KeyError listing NAMES."""
+def _path(name: str) -> Path:
     if name not in NAMES:
         raise KeyError(f"There is no reference called {name!r}; the references are: {', '.join(NAMES)}.")
-    return (_DIR / f"{name}.md").read_text(encoding="utf-8")
+    return _DIR / f"{name}.md"
+
+
+def read(name: str) -> str:
+    """The text of reference ``name``; an unknown name raises KeyError listing NAMES."""
+    return _path(name).read_text(encoding="utf-8")
+
+
+def read_bytes(name: str) -> bytes:
+    return _path(name).read_bytes()

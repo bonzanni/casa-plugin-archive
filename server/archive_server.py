@@ -3,11 +3,12 @@ document archive (page-marked text copies, page images, record checks)."""
 import contextlib
 import datetime
 import functools
+import hashlib
 import inspect
 import json
 from pathlib import Path, PurePosixPath
 
-from pydantic import ConfigDict, ValidationError
+from pydantic import ConfigDict, StrictBool, ValidationError
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -42,6 +43,8 @@ class _ArgumentError(ValidationError):
                 problem = f"{name} must be a list of archive names"
             elif kind.startswith("int"):
                 problem = f"{name} must be an integer"
+            elif kind == "bool_type":
+                problem = f"{name} must be true or false"
             else:
                 problem = f"{name} must be text"
             if problem not in problems:
@@ -214,7 +217,7 @@ def _reply(data: dict) -> str:
 # --- the tools ---------------------------------------------------------------------
 
 @_tool
-def read_reference(name: str) -> str:
+def read_reference(name: str, as_file: StrictBool = False) -> str:
     """Read one of the archive skill's reference files, by name. Use it when the
     skill tells you to open a reference: the full baseline rules (their text is
     dated), how to define a new archive, the GUIDE.md and README.md templates,
@@ -228,17 +231,32 @@ def read_reference(name: str) -> str:
     - name: one of "baseline-v1", "corrections", "define-archive", "guide-template",
       "readme-template", "changelog", "migrate-legacy", "register" (no ".md",
       no folder).
+    - as_file: true for the copy of "baseline-v1" in _archive/; never type that
+      copy. You get JSON with the file's handoff_path and sha256.
 
-    Returns the file's text as it is. Any other name is refused with a sentence
-    listing the valid ones. It reads only this plugin's own reference files.
+    By default returns the file's text as it is. Any other name is refused
+    with a sentence listing the valid ones. It reads only this plugin's own
+    reference files.
     """
     with _plainly():
         try:
-            return references.read(name)
+            if not as_file:
+                return references.read(name)
+            if name in references.NAMES and name != "baseline-v1":
+                raise ToolError(f"Only baseline-v1 is handed over as a file; read {name} without as_file.")
+            data = references.read_bytes(name)
         except KeyError as exc:
             raise ToolError(exc.args[0]) from None
         except OSError:
             raise ToolError(f"The reference {name} is missing from this plugin's install.") from None
+        try:
+            path = casa_handoff.publish(PRODUCER, "baseline-v1.md", data=data)["path"]
+        except casa_handoff.HandoffError as exc:
+            if exc.kind == "handoff_unavailable":
+                raise ToolError("There is no handoff folder here, so the baseline cannot be handed over "
+                                "as a file. Do not type the copy: tell the operator that it is still owed.") from None
+            raise
+        return _reply({"handoff_path": path, "sha256": hashlib.sha256(data).hexdigest()})
 
 
 @_tool
