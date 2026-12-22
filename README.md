@@ -18,7 +18,7 @@ There are two ways.
 
 **For the resident:** ask the assistant, for example: *"Install the archive plugin from bonzanni/casa-plugin-archive for the assistant."* The configurator (the Casa agent that changes Casa's own settings, plugins included) installs the plugin and assigns it.
 
-**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.3.0`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist. Until bonzanni/ha-casa-app#1803 is fixed, this route fails at install; the resident's route works.
+**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.3.1`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist. Until bonzanni/ha-casa-app#1803 is fixed, this route fails at install; the resident's route works.
 
 Either way, the agent also needs the Drive plugin, as above.
 
@@ -79,7 +79,7 @@ The approval card exists only in a chat with the operator: a Telegram chat with 
 
 | Tool | Description |
 |---|---|
-| `read_reference` | Open one of the skill's reference files: the baseline rules, how to define a new archive, the `GUIDE.md` and `README.md` templates, the changelog, how to convert an old folder, corrections and signed copies, the register |
+| `read_reference` | Open one of the skill's reference files: the baseline rules, how to define a new archive, the `GUIDE.md` and `README.md` templates, the changelog, how to convert an old folder, corrections and signed copies, the register, or hand over the baseline rules as a file, with its SHA-256, for the copy each archive keeps |
 | `pdf_to_text` | Make a page-marked text copy of a PDF, keeping no text a scanner stored with its picture of a page; list the pages worth looking at with the reason for each, and the pages with small images |
 | `page_image` | Show one page of a PDF as an image (at up to 200 dpi), or its top or bottom half for small print (at up to 300 dpi), beside its text if there is a text copy |
 | `set_page_text` | Write one page of a text copy as the assistant read it from the page image, or give the copy its final name |
@@ -99,7 +99,7 @@ The approval card exists only in a chat with the operator: a Telegram chat with 
 - **No tool changes the name a keeper goes by** while its role stays the same: the register keeps the name it was first given for that role.
 - **PDFs get a page-marked text copy; other files do not.** A photo, a Word file or a spreadsheet is filed and locked the same way, but its card says it has no text copy, and the assistant reads it through Drive as best it can.
 - **There is no OCR engine, and no machine's reading is kept.** A scanned page is read by the assistant itself from the page image. It can misread, so such a page is marked as read from its image, and answers that rest on it say so. Where a page holds hidden text, or at least half of its text lies under a picture (how scanners store their own reading), the plugin keeps none of that page's text; it cannot tell every other way a PDF's text can differ from its picture, which is why the assistant looks at the pages it points out and goes by the picture.
-- **The assistant cannot open a text copy at its handoff path** with its own file tool (bonzanni/ha-casa-app#1804). It reads a text copy through Drive once it is uploaded, or a page at a time beside its image.
+- **Reading a text copy before it is uploaded.** On Casa 0.397.5 or later an assistant whose role grants `Read` can open a text copy at the path the plugin returned, with its own file tool; it can open that file only. Everywhere, it reads a text copy through Drive once it is uploaded, or a page at a time beside its image.
 - **A chat attachment over 8 MB** cannot be passed on by chat. Put it in the archive's `_inbox/` folder on Drive yourself and ask the assistant to file it.
 - **A document too large to download** is not filed unread. The assistant tells you and writes a card only if the archive clearly expects the paper.
 

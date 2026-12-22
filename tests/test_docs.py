@@ -371,15 +371,21 @@ def test_readme_names_every_tool_and_the_limits():
 
 # --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
 
-_TEXT_LINE = "Text of 2026-12-19 (plugin 0.3.0)"
+_TEXT_LINE = "Text of 2026-12-22 (plugin 0.3.1)"
 
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    assert _TEXT_LINE == "Text of 2026-12-19 (plugin 0.3.0)"   # the release in which the text last changed
+    assert _TEXT_LINE == "Text of 2026-12-22 (plugin 0.3.1)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
+    versions, upgrades = changelog.split("## Installing the current text")
+    assert f"- {_TEXT_LINE}. No change to a rule, a record or the format." in versions
+    current = upgrades.split("## Upgrading an archive to the text of 2026-12-22")[1].split("## ")[0]
+    assert "From the text of 2026-12-19." in current and "there is nothing to agree to" in current
+    assert "when you next file, correct or tidy" in current and "tell the operator in one line" in current
+    assert "Install the current text once, last" in current
     assert "## Upgrading an archive to the text of 2026-12-19" in changelog
     assert "the keeper and every reader must run plugin 0.3.0 or later before the first swap" in changelog
     assert "## Upgrading an archive to the text of 2026-12-16" in changelog
@@ -390,6 +396,28 @@ def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest
         assert words in changelog, words
     root = next(line for line in ref("baseline-v1").splitlines() if line.startswith("| `_archive/baseline-v1.md` |"))
     assert "again when the plugin's text carries a later date" in root
+
+
+def test_reading_a_handed_text_copy_depends_on_the_platform_and_role():
+    readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
+    for text in (read("SKILL.md"), ref("baseline-v1"), readme):
+        assert "cannot open" not in text
+        assert "0.397.5" in text and "`Read`" in text
+
+
+def test_the_keeper_installs_the_handed_file_once():
+    define = ref("define-archive")
+    changelog = ref("changelog")
+    for text in (define, changelog):
+        assert "never type" in text and "`as_file`" in text
+        assert "word for word" not in text
+    installation = changelog.split("## Installing the current text")[1].split("## ")[0]
+    for words in ("is done when", "never renamed", "`upload_file_revision`", "only when the dated copy is there",
+                  "Do not create one on your own", "every upgrade owed from that text to the current one"):
+        assert words in installation, words
+    for words in ("make none twice", "In a build taken up again, look twice", "on the operator's word",
+                  "do not register it"):
+        assert words in define, words
 
 
 def test_the_reasons_the_texts_name_are_the_converters_in_its_order():
@@ -601,9 +629,9 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
             assert wrong not in text, (name, wrong)
 
 
-def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_0():
+def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_1():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "dedce2eea917bead62feb1db6bc497e3a45f4ad0a3ea5ed2dbafd8ef20b66340"
+    assert hashlib.sha256(data).hexdigest() == "67e254942b6ca33e2df1e30c8657a1753900fcf9fcf73e196bbe27da26f83ad2"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------

@@ -1,6 +1,6 @@
 {
   "name": "archive",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Keep document archives in chat: the assistant files each document with a record card and a page-marked text copy, keeps an INDEX.md, and checks the cards it writes.",
   "author": {"name": "Nicola Bonzanni", "url": "https://github.com/bonzanni"},
   "homepage": "https://github.com/bonzanni/casa-plugin-archive",
