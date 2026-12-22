@@ -892,7 +892,7 @@ def test_a_new_guide_parks_nothing_waiting_for_a_decision():
     define = ref("define-archive")
     assert "where the ones that do not belong go" not in define
     for words in ("stays where it came from and the keeper asks the operator: the proposal says that, in the template's words, and names no place where such a document waits",
-                  "it holds doubtful ones only where the operator asked for that in their own words", "does not offer the other rule back",
+                  "one dropped there stays there while it is in doubt, and the keeper moves no document there to wait for a decision unless the operator asked for that in their own words", "does not offer the other rule back",
                   "In a template line that applies",
                   "write theirs in place of what it contradicts in the templates, a whole sentence or the part of one, not beside it",
                   "the template's sentence stands alone"):
