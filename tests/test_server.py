@@ -16,7 +16,7 @@ import casa_handoff
 import index
 import pdf_text
 from archive_server import check, index_row, page_image, pdf_to_text, read_reference, set_page_text
-from fixtures import card, index_with, noise_pdf, scan_pdf, text_pdf
+from fixtures import card, index_with, noise_pdf, raw_pdf, scan_pdf, text_pdf
 from mcp.server.mcpserver.exceptions import ToolError
 from register_fixtures import START_WORDS, WORDS, checked_bytes
 from textcopy import parse
@@ -51,6 +51,12 @@ def test_pdf_to_text_then_fix_a_page_then_name_it(handoff):
 
 def test_page_image_needs_only_the_pdf(handoff):
     out = page_image(put(handoff, "scan.pdf", scan_pdf(pages=1)), 1)
+    assert len(out) == 1 and out[0].data.startswith(b"\x89PNG")
+
+
+def test_page_image_with_a_zero_unit(handoff):
+    pdf = raw_pdf([(400, 400, 0, "BT /F 12 Tf 20 340 Td (Visible line) Tj ET")], page="/UserUnit 0")
+    out = page_image(put(handoff, "zero.pdf", pdf), 1)
     assert len(out) == 1 and out[0].data.startswith(b"\x89PNG")
 
 
@@ -223,7 +229,8 @@ def test_pdf_to_text_says_why_each_page_is_worth_a_look_and_lists_small_images(h
 
 def test_the_pdf_to_text_description_explains_why_and_small_images():
     text = " ".join(inspect.getdoc(pdf_to_text).split())
-    for words in ("why", "small_images", "read it from the image", "go by the image", "a logo"):
+    for words in ("why", "small_images", "read it from the image", "go by the image", "a logo",
+                  "text is used as a stencil: check which words show"):
         assert words in text, words
 
 

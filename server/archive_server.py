@@ -305,6 +305,9 @@ def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
       "a mark or note was added to the page": a pen mark is not in the text.
       "stored rotated: a table may read out of order".
       "the PDF library could not read it cleanly".
+      "text is used as a stencil: check which words show": words that cut the
+      shape for what is painted next may not show themselves, or may come twice
+      in the text.
     - small_images: pages not on look_at that carry a small image: a logo, a
       signature, a stamp, a pasted clipping. Look at enough of them to know what
       the images are: a letterhead on every page needs one look; a signature, a

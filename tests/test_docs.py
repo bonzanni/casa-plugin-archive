@@ -423,7 +423,7 @@ def test_the_keeper_installs_the_handed_file_once():
 def test_the_reasons_the_texts_name_are_the_converters_in_its_order():
     import pdf_text
     baseline = ref("baseline-v1")
-    numbered = [line for line in baseline.splitlines() if re.match(r"[1-8]\. `", line)]
+    numbered = [line for line in baseline.splitlines() if re.match(r"[1-9]\. `", line)]
     assert [re.match(r"\d\. `([^`]+)`", line).group(1) for line in numbered] == list(pdf_text.REASONS)
     # Every reason quoted anywhere is one the converter gives, as it gives it.
     everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
@@ -631,7 +631,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_1():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "67e254942b6ca33e2df1e30c8657a1753900fcf9fcf73e196bbe27da26f83ad2"
+    assert hashlib.sha256(data).hexdigest() == "70a0107a3513ab05919898ceb541243a2de24a377016997942e730cd11627845"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
