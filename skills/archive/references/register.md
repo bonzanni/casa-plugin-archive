@@ -45,7 +45,7 @@ A new entry needs every field but `status`: the name and the prefix as the GUIDE
 
 An archive is registered under the first line of its GUIDE, and that name, like the prefix, never changes: the first line of a registered archive's GUIDE is not changed. Its folder in Drive may be renamed and moved, which changes only its place, but not into another archive's folder: the folders of two archives stay apart. Check this in Drive when you define an archive, when you register one, and when you are told that one has moved; if you see an archive's folder inside another's, tell the operator.
 
-When an archive has moved, its keeper corrects `place` with `register_archive`; the folder id still leads to it. What happens to searches while one archive sits inside another is a question for the baseline's search rules, filed as #24.
+When an archive has moved, its keeper corrects `place` with `register_archive`; the folder id still leads to it. While one archive sits inside another, each keeper goes by `baseline-v1` ("Layout"): a record with another archive's prefix is left alone and reported.
 
 ## Changing the keeper
 
@@ -61,7 +61,7 @@ Known limit: no tool changes the name a keeper goes by while its role stays the 
 
 An agent that becomes the keeper of an archive runs the tidy-up's listing there (unfinished filings and open changes, orphans, duplicate ids, two cards with one original, what is in `_inbox/`) before its first filing, without rebuilding any index, and finishes open changes first (`corrections`) and finishes or reports the rest. It runs the whole tidy-up, the rebuild included, at the start of its next session in that archive.
 
-What is accepted: a filing the old keeper had in hand when the keeper changed runs to its end, so for the length of one filing two agents can write. That harms nothing a tidy-up does not show: a document both were given can end with two cards, which the new keeper's second tidy-up lists and merges. The take-over does not rebuild an index because a rebuild while a filing finishes can drop that filing's row until the next tidy-up; that is so with a single keeper too, and is filed as #23.
+What is accepted: a filing the old keeper had in hand when the keeper changed runs to its end, so for the length of one filing two agents can write. That harms nothing a tidy-up does not show: a document both were given can end with two cards, which the new keeper's second tidy-up lists and merges. The take-over does not rebuild an index: the old keeper's filing may still be finishing, and the rebuild waits for the next session.
 
 ## A lost or unreadable register
 
