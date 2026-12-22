@@ -306,6 +306,30 @@ def copy_path(handoff):
     return json.loads(pdf_to_text(pdf, "th-1", "_inbox/scan.pdf"))["text_path"]
 
 
+@pytest.mark.parametrize("tool, arguments", [
+    ("read_reference", {"name": "{}"}),
+    ("pdf_to_text", {"handoff_path": "x", "record_id": "th-1", "source_path": "[]"}),
+    ("page_image", {"pdf_path": "x", "page": 1, "text_path": "null"}),
+    ("set_page_text", {"text_path": "x", "page": 1, "text": '["a"]', "state": "scan"}),
+    ("check", {"text": "x", "file_name": "{}"}),
+    ("index_row", {"card": "[]"}),
+])
+def test_tool_validation_preserves_json_looking_text(tool, arguments):
+    metadata = archive_server.mcp._tool_manager.get_tool(tool).fn_metadata
+    validated = metadata.validate_arguments(arguments)
+    for key, value in arguments.items():
+        assert validated[key] == value
+
+
+@pytest.mark.parametrize("text", ['["a"]', "null"])
+def test_mcp_saves_json_looking_page_text_verbatim(copy_path, text):
+    result = asyncio.run(archive_server.mcp.call_tool(
+        "set_page_text", {"text_path": copy_path, "page": 1, "text": text, "state": "scan"}))
+    path = json.loads(result.content[0].text)["text_path"]
+    _, data = casa_handoff.capture(path)
+    assert parse(data.decode()).pages[0].body == text
+
+
 def test_a_page_edit_keeps_the_file_name(copy_path):
     r = json.loads(set_page_text(copy_path, page=2, text="", state="unreadable"))
     assert os.path.basename(r["text_path"]) == "scan.text.md"
