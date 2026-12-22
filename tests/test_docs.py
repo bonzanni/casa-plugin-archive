@@ -383,8 +383,18 @@ def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
     versions, upgrades = changelog.split("## Installing the current text")
-    assert "- Text of 2026-12-22 (plugin 0.3.1). No change to a rule, a record or the format." in versions
-    assert f"- {_TEXT_LINE}. No change to the format." in versions
+    lines = [line.strip() for line in versions.splitlines()]
+    assert ("- Text of 2026-12-22 (plugin 0.3.1). No change to a rule, a record or the format. The archive's copy of "
+            "this text is the plugin's own file, uploaded and checked by its hash, never typed. A text copy may be "
+            "read at its handed path where the platform allows it.") in lines
+    assert (f"- {_TEXT_LINE}. No change to the format. A record found under an archive's folder is that archive's "
+            "only where its id has the archive's prefix; what lies there and belongs to another archive (another "
+            "prefix, or under another archive's `GUIDE.md`) is reported, and is never an answer, a duplicate or a "
+            "filing to finish. A rebuild keeps an index's `etag` from before it lists the cards and keeps a row whose "
+            "card it cannot find; a filing adds no row the index already has. A kept legacy dump ends in `.dump.md`. "
+            "`pdf_to_text` lists a page whose text is used as a stencil (reason 9). A page with a `/UserUnit` that "
+            "is not positive is read as other pages are.") in lines
+    assert "the old text is kept as `baseline-v1_text-of-2026-12-22.md` or `baseline-v1_text-of-2026-12-19.md`" in upgrades
     current = upgrades.split("## Upgrading an archive to the text of 2026-12-23")[1].split("## ")[0]
     assert "From the text of 2026-12-22 or 2026-12-19." in current and "there is nothing to agree to" in current
     assert "when you next file, correct or tidy" in current and "tell the operator in one line" in current
@@ -634,7 +644,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_2():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "52e2fb68aa7f0e9a5d033b3274974f104146d3a4995802cf8f55d258bfb04f6e"
+    assert hashlib.sha256(data).hexdigest() == "1001b2ebae5d78b498c18033a3bc8cc8677dcda24f2c75ed4a499f88984b4154"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -889,7 +899,8 @@ def test_a_new_guide_parks_nothing_waiting_for_a_decision():
                   "the template's sentence stands alone"):
         assert words in define, words
     skill = read("SKILL.md")
-    for words in ("before you propose one", "you propose or write", "Where a GUIDE gives two opposite rules"):
+    for words in ("before you propose one", "you propose or write",
+                  "Where a GUIDE gives two opposite rules, follow the one that changes less and propose a correction."):
         assert words in skill, words
     assert "a rule the operator gave for items that belong and fit no section stays" in ref("changelog")
 
@@ -926,4 +937,6 @@ def test_a_kept_legacy_dump_has_its_own_name():
     assert "`.text.md` after it" not in ref("migrate-legacy")
     baseline = ref("baseline-v1")
     assert "`.dump.md` for a kept legacy dump" in baseline
+    assert "an original of this archive (\"Layout\") in a section without a card is unfinished" in baseline
+    assert "is kept as that record's `.dump.md`" in ref("migrate-legacy")
     assert "with the next free number" in baseline
