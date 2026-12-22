@@ -16,7 +16,7 @@ You may move a record, rename files, put a card right and bin an exact duplicate
 
 ## Moving a record
 
-For a paper in purchases that belongs in identity, plan a `move` of every listed file and the card. Keep the record id. Use `update_file` with `parentId` for each. The locked original can move as it is. Put it and the record's other PDFs in identity's year folder where it has one. The card and text copies go in identity's `_records/`. Leave each text header's `source` as filed.
+For a paper in purchases that belongs in identity, plan a `move` of every listed file and the card. Keep the record id. Use `update_file` with `parentId` for each. The locked original can move as it is. Put it and the record's other PDFs in identity's year folder where it has one. The card, text copies and a kept dump go in identity's `_records/`. Leave each text header's `source` as filed.
 
 In one edit bring the card's paths, type and access into line with identity's rules, including the reason where restricted. Add the new `index_row` to identity's `INDEX.md` before removing the old row. Correct notes and see-also lines. Then the `move` log line and `done:`.
 
@@ -32,7 +32,7 @@ In one edit bring the card's paths, type and access into line with identity's ru
 6. Bin the card, then remove its row from `INDEX.md`.
 7. Tell the operator in one line what went and that it stays in Drive's bin for 30 days.
 
-An open removal needs no new instruction. After `done:`, never repeat it. A card left without its original could also be half restored. Report the orphan and let the operator decide. Never bin it on your own. Tidy-up drops a row without a card when rebuilding, reports a restored record and makes its row again.
+An open removal needs no new instruction. After `done:`, never repeat it. A card left without its original could also be half restored. Report the orphan and let the operator decide. Never bin it on your own. Tidy-up keeps and reports a row whose card it cannot find (`baseline-v1`, "Tidy-up"), reports a restored record and makes its row again.
 
 ## Joining two records
 

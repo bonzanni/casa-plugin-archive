@@ -2,7 +2,7 @@
 
 An archive is defined with the operator before anything is filed into it. The definition is two files, the archive's `GUIDE.md` (its rules, for agents) and its `README.md` (the page people start from). Nothing goes into a new archive until the operator has approved both. The reason is that the choices made here (what belongs, which sections, who keeps it) are the ones that are expensive to change once hundreds of documents follow them.
 
-Draft from what you find, and ask only what you cannot find. The operator should get one message with a finished proposal and the few questions that are really open, not a questionnaire.
+Open `guide-template` and `readme-template` before you propose anything: the proposal is those two, filled in. Draft from what you find, and ask only what you cannot find. The operator should get one message with a finished proposal and the few questions that are really open, not a questionnaire.
 
 ## Look first
 
@@ -14,7 +14,7 @@ Draft from what you find, and ask only what you cannot find. The operator should
 
 ## What to settle
 
-1. **Scope.** Which documents belong and which do not, and where the ones that do not belong go. One archive per owner: a company and a person get one each.
+1. **Scope.** Which documents belong, which do not, and which archive holds those that do not, where another does. A document in doubt, and one that belongs and fits no section, stays where it came from and the keeper asks the operator: the proposal says that, in the template's words, and names no place where such a document waits. `_inbox/` is where the operator drops documents to be filed: one dropped there stays there while it is in doubt, and the keeper moves no document there to wait for a decision unless the operator asked for that in their own words. One archive per owner: a company and a person get one each.
 2. **Name, owner and id prefix.** The archive's name is the first line of its GUIDE, and once the archive is registered it never changes. Before you propose a name, search Drive for a GUIDE that already bears it (Drive `search_files`, `title contains 'GUIDE'`): an archive can exist that the register does not list. A search can miss a file, so the proposal also asks the operator whether another archive already goes by that name; a clash is settled with the operator first. The prefix starts every record id (`th-91be07`): a lowercase letter, then up to seven lowercase letters or digits. Two or three letters taken from the owner's name are enough. It never changes afterwards. The archives one operator has take different prefixes, so that their ids are told apart at a glance; a prefix still does not prove which archive a card is in.
 3. **Sections**, from the papers themselves, in the owner's vocabulary. Numbered folders (`10-Corporate`), about ten at the root, at most three levels deep, year folders for the originals where a section is yearly (`30-Tax/2025/`), and `90-Matters` for deals, disputes and projects that start and end. Two starting points, to cut to what the documents show:
    - a company: `10-Corporate`, `20-Annual-accounts`, `30-Tax`, `40-Banking-finance`, `50-Contracts`, `60-Participations`, `70-Advice-correspondence`, `80-Insurance`, `90-Matters`;
@@ -27,11 +27,11 @@ Draft from what you find, and ask only what you cannot find. The operator should
 
 ## Propose, then build
 
-Fill in `guide-template` and `readme-template` and send both to the operator in one message, with what you assumed and what you could not find. A part only the operator can fill stays "to be filled by the operator". For example:
+Fill in `guide-template` and `readme-template` and send both to the operator in one message, with what you assumed and what you could not find. In a template line that applies, a sentence with no curly brackets is the plugin's rule: keep it as it stands (lines that do not apply are deleted, as the templates say). Where the operator asks for another rule in their own words, write theirs in place of what it contradicts in the templates, a whole sentence or the part of one, not beside it, and leave the rest of the sentence as it stands, in the GUIDE and in the README alike (`readme-template.md:28` ends "Anything in doubt stays where it came from."), and list it under "Other differences from the baseline" with their reason. A part only the operator can fill stays "to be filled by the operator". For example:
 
 > Here is the archive I propose for Test Holding B.V.; the GUIDE and README are below. I took the sections from the papers I read and left out insurance, because there are no such documents. Two things I could not find: should board minutes get their own section or sit in 10-Corporate? And should I look in `_inbox/` every Monday, or only when you ask?
 
-When the operator has approved, build the empty archive with Drive `create_file` (a folder is `contentMimeType` "application/vnd.google-apps.folder"; a text file (the baseline copy excepted, below) is `textContent` with `contentMimeType` "text/markdown"):
+Build what the operator approved. Where the approved text contradicts a template sentence and the operator did not ask for that in their own words (a line you proposed yourself), the template's sentence stands alone, and the message that says the archive is ready says so in one line and does not offer the other rule back. When the operator has approved, build the empty archive with Drive `create_file` (a folder is `contentMimeType` "application/vnd.google-apps.folder"; a text file (the baseline copy excepted, below) is `textContent` with `contentMimeType` "text/markdown"):
 
 - the root folder, with `README.md`, `GUIDE.md` and the root `INDEX.md` (the map of sections);
 - `_inbox/` and `00-Notes/`;

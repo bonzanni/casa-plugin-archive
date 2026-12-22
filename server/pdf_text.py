@@ -28,7 +28,8 @@ text may be a machine's reading (a picture need not be on the page).
 ``REASONS``, each in ``why``. Besides every ``unreadable`` page, it holds a
 ``text`` page with part of its text under a picture, whose text reads oddly,
 that carries a sizeable image, a form field or an annotation (a pen mark, a
-highlight, a note), that is rotated, or that MuPDF could not read cleanly.
+highlight, a note), that is rotated, that MuPDF could not read cleanly,
+or that uses text as a stencil.
 ``small_images`` lists the pages not on ``look_at`` that carry a small image
 (a logo, a signature, a stamp, a pasted clipping). None of this changes a
 page's state or its body.
@@ -114,6 +115,7 @@ REASONS = (
     "a mark or note was added to the page",
     "stored rotated: a table may read out of order",
     "the PDF library could not read it cleanly",
+    "text is used as a stencil: check which words show",
 )
 
 
@@ -282,13 +284,41 @@ def _form_text(widgets: list) -> str:
     return "Form fields:\n" + "\n".join(lines) if lines else ""
 
 
+def _page(doc: pymupdf.Document, index: int) -> pymupdf.Page:
+    """Page ``index``, its /UserUnit taken as 1 where it is a number that is not
+    positive, as viewers do: MuPDF gives a unit of 0 no size and turns a page with
+    a negative one. Only the document in memory changes; it is never saved."""
+    xref = doc.page_xref(index)
+    kind, value = doc.xref_get_key(xref, "UserUnit")
+    try:
+        if kind == "xref":  # the number stored as an object of its own
+            kind, value = "float", doc.xref_object(int(value.split()[0]), compressed=True)
+        wrong = kind in ("int", "float") and float(value) <= 0
+    except (ValueError, RuntimeError):  # no number there, or no such object: MuPDF reads the page as it is
+        wrong = False
+    if wrong:
+        doc.xref_set_key(xref, "UserUnit", "1")
+    return doc[index]
+
+
+_CLIPPED = 64  # FZ_STEXT_CLIPPED in a span's "char_flags": the span cuts a shape for what is painted next
+
+
+def _stencil(page: pymupdf.Page) -> bool:
+    """Some of the page's words cut a shape instead of painting (render mode 7), or
+    do both (modes 4 to 6, which the text then holds twice)."""
+    return any(span.get("char_flags", 0) & _CLIPPED and span["text"].strip()
+               for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
+               for line in block.get("lines", ()) for span in line["spans"])
+
+
 def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_version: str) -> Converted:
     doc = _open(pdf)
     try:
         pages, listed, small = [], [[] for _ in REASONS], []
         for index in range(doc.page_count):
             pymupdf.TOOLS.mupdf_warnings()  # read and so emptied: what is read below is about this page
-            page = doc[index]
+            page = _page(doc, index)
             number = index + 1
             turned = page.rotation != 0  # its text keeps the PDF's own order, without layout: worth a look
             text = page.get_text(sort=not turned).strip()
@@ -313,6 +343,7 @@ def convert(pdf: bytes, record_id: str, source_path: str, made: str, plugin_vers
                 marked,
                 turned,
                 bool(complaints),
+                keeps and bool(text) and _stencil(page),
             )
             for pages_of, applies in zip(listed, reasons):
                 if applies:
@@ -385,7 +416,7 @@ def render_page(pdf: bytes, page: int, part: str | None = None) -> tuple[bytes, 
     try:
         if not 1 <= page <= doc.page_count:
             raise PdfError("no_such_page", f"This PDF has {doc.page_count} page{'' if doc.page_count == 1 else 's'}; there is no page {page}.")
-        p = doc[page - 1]
+        p = _page(doc, page - 1)
         area = _area(p, part)
         zoom = _zoom(area, PART_DPI if part else WHOLE_DPI)
         while True:

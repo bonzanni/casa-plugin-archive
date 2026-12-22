@@ -213,9 +213,11 @@ def test_a_legacy_dump_listed_as_migrate_legacy_says_passes_the_check():
              f'\n    sha256: "{SHA256}"'
              '\n    text_status: "none"'
              '\n  - role: "text"'
-             '\n    path: "10-Corporate/_records/2026-01-15_cap-table_th-91be07.text.md"'
+             '\n    path: "10-Corporate/_records/2026-01-15_cap-table_th-91be07.dump.md"'
              '\n    text_status: "none"')
-    assert check_card(card(date="2026-01-15", files=files), "2026-01-15_cap-table_th-91be07.md") == []
+    spreadsheet = card(date="2026-01-15", files=files)
+    assert check_card(spreadsheet, "2026-01-15_cap-table_th-91be07.md") == []
+    assert index.index_row(spreadsheet) == index.index_row(spreadsheet.replace(".dump.md", ".text.md"))
 
 def test_baseline_states_the_names_and_limits_the_code_enforces():
     text = ref("baseline-v1")
@@ -371,19 +373,30 @@ def test_readme_names_every_tool_and_the_limits():
 
 # --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
 
-_TEXT_LINE = "Text of 2026-12-22 (plugin 0.3.1)"
+_TEXT_LINE = "Text of 2026-12-23 (plugin 0.3.2)"
 
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    assert _TEXT_LINE == "Text of 2026-12-22 (plugin 0.3.1)"   # the release in which the text last changed
+    assert _TEXT_LINE == "Text of 2026-12-23 (plugin 0.3.2)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
     versions, upgrades = changelog.split("## Installing the current text")
-    assert f"- {_TEXT_LINE}. No change to a rule, a record or the format." in versions
-    current = upgrades.split("## Upgrading an archive to the text of 2026-12-22")[1].split("## ")[0]
-    assert "From the text of 2026-12-19." in current and "there is nothing to agree to" in current
+    lines = [line.strip() for line in versions.splitlines()]
+    assert ("- Text of 2026-12-22 (plugin 0.3.1). No change to a rule, a record or the format. The archive's copy of "
+            "this text is the plugin's own file, uploaded and checked by its hash, never typed. A text copy may be "
+            "read at its handed path where the platform allows it.") in lines
+    assert (f"- {_TEXT_LINE}. No change to the format. A record found under an archive's folder is that archive's "
+            "only where its id has the archive's prefix; what lies there and belongs to another archive (another "
+            "prefix, or under another archive's `GUIDE.md`) is reported, and is never an answer, a duplicate or a "
+            "filing to finish. A rebuild keeps an index's `etag` from before it lists the cards and keeps a row whose "
+            "card it cannot find; a filing adds no row the index already has. A kept legacy dump ends in `.dump.md`. "
+            "`pdf_to_text` lists a page whose text is used as a stencil (reason 9). A page with a `/UserUnit` that "
+            "is not positive is read as other pages are.") in lines
+    assert "the old text is kept as `baseline-v1_text-of-2026-12-22.md` or `baseline-v1_text-of-2026-12-19.md`" in upgrades
+    current = upgrades.split("## Upgrading an archive to the text of 2026-12-23")[1].split("## ")[0]
+    assert "From the text of 2026-12-22 or 2026-12-19." in current and "there is nothing to agree to" in current
     assert "when you next file, correct or tidy" in current and "tell the operator in one line" in current
     assert "Install the current text once, last" in current
     assert "## Upgrading an archive to the text of 2026-12-19" in changelog
@@ -423,7 +436,7 @@ def test_the_keeper_installs_the_handed_file_once():
 def test_the_reasons_the_texts_name_are_the_converters_in_its_order():
     import pdf_text
     baseline = ref("baseline-v1")
-    numbered = [line for line in baseline.splitlines() if re.match(r"[1-8]\. `", line)]
+    numbered = [line for line in baseline.splitlines() if re.match(r"[1-9]\. `", line)]
     assert [re.match(r"\d\. `([^`]+)`", line).group(1) for line in numbered] == list(pdf_text.REASONS)
     # Every reason quoted anywhere is one the converter gives, as it gives it.
     everything = read("SKILL.md") + "".join(ref(n) for n in references.NAMES)
@@ -606,18 +619,15 @@ def test_the_upgrade_agreement_covers_what_the_page_review_finds():
 
 
 def test_the_conversion_tool_explains_hidden_text_without_a_picture():
-    doc = " ".join(archive_server.pdf_to_text.__doc__.split())
-    assert "some of its text is hidden (drawn invisibly, with or without a picture on the page)" in doc
-    assert "at least half of it lies under a picture drawn after it" in doc
     assert "any hidden glyph, with or without a picture on the page" in ref("baseline-v1")
     assert "stored with a picture of the page" not in ref("baseline-v1") + ref("changelog")
 
 
 def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
-    # One fact, said in five places for five readers: hidden text (with or without a picture), or at
+    # One fact, said in four places for four readers: hidden text (with or without a picture), or at
     # least half of the text under a picture. No place says "most", and none ties it to a picture alone.
+    # The tool's description leaves it to `baseline-v1`: the client shows 2,048 characters of a description.
     places = {
-        "tool": " ".join(archive_server.pdf_to_text.__doc__.split()),
         "skill": read("SKILL.md"),
         "baseline": ref("baseline-v1"),
         "changelog": ref("changelog"),
@@ -629,9 +639,9 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
             assert wrong not in text, (name, wrong)
 
 
-def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_1():
+def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_2():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "67e254942b6ca33e2df1e30c8657a1753900fcf9fcf73e196bbe27da26f83ad2"
+    assert hashlib.sha256(data).hexdigest() == "9d4670ff69b55ededd116f11a7bd3481e433efc62be8d576b8d952b6202b3caa"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -781,7 +791,11 @@ def test_the_register_reference_fixes_an_archives_name_and_keeps_folders_apart()
 
 def test_the_register_reference_holds_the_rest_of_the_detail():
     text = ref("register")
-    for words in ("whether it gets all archives or only some", "Taking over", "without rebuilding", "#23", "#24",
+    for words in ("whether it gets all archives or only some", "Taking over", "without rebuilding",
+                  'While one archive sits inside another, each keeper goes by `baseline-v1` ("Layout"): '
+                  "a record with another archive's prefix is left alone and reported.",
+                  "The take-over does not rebuild an index: the old keeper's filing may still be finishing, "
+                  "and the rebuild waits for the next session.",
                   "not by voice", "A card that is not answered"):
         assert words in text, words
 
@@ -871,6 +885,63 @@ def test_only_the_term_is_open_on_review():
 def test_a_new_guide_parks_nothing_waiting_for_a_decision():
     # Live check 2026-12-19: a keeper filled "where those go" with "waits in _inbox/", then asked about a portrait.
     guide = ref("guide-template")
-    assert "never brings an item into the archive to wait for a decision: an item in doubt stays where it came from" in guide
+    assert "never brings an item into the archive to wait for a decision: an item in doubt, and one that belongs here and fits no section, stays where it came from" in guide
     assert "where those go" not in guide and "reviews what is in `_inbox/`" not in guide
     assert "never brings an item into the archive to wait for a decision" in ref("changelog")
+
+    define = ref("define-archive")
+    assert "where the ones that do not belong go" not in define
+    for words in ("stays where it came from and the keeper asks the operator: the proposal says that, in the template's words, and names no place where such a document waits",
+                  "one dropped there stays there while it is in doubt, and the keeper moves no document there to wait for a decision unless the operator asked for that in their own words", "does not offer the other rule back",
+                  "In a template line that applies",
+                  "write theirs in place of what it contradicts in the templates, a whole sentence or the part of one, not beside it",
+                  "the template's sentence stands alone"):
+        assert words in define, words
+    skill = read("SKILL.md")
+    for words in ("before you propose one", "you propose or write",
+                  "Where a GUIDE gives two opposite rules, follow the one that changes less and propose a correction."):
+        assert words in skill, words
+    assert "a rule the operator gave for items that belong and fit no section stays" in ref("changelog")
+
+
+def test_only_this_archives_own_records_count():
+    baseline = ref("baseline-v1")
+    for words in ("starts with this archive's prefix and a hyphen", "whose `GUIDE.md` declares a baseline on its third line",
+                  "through the card of this archive that lists it, wherever it lies", "is not a filing to finish either",
+                  "another archive's `GUIDE.md` under the root", "counts as found by the second search only",
+                  "under the name it came with"):
+        assert words in baseline, words
+    assert "a text copy of this archive that names it" in baseline.split("## Tidy-up")[1]
+    skill = read("SKILL.md")
+    for words in ("If this archive's own card lists this hash", "in its section that is this archive's by `baseline-v1`",
+                  "This archive's records are only: a card or unlisted file with this archive's id, outside any archive nested in it, and the files such a card lists."):
+        assert words in skill, words
+
+
+def test_a_rebuild_keeps_unmatched_rows_and_a_filing_does_not_repeat_one():
+    baseline = ref("baseline-v1")
+    for words in ("keep its `etag` before you list", "Each card you find gives its row", "A rebuild takes nothing else out",
+                  "A record row that repeats another record row word for word",
+                  "make sure that section's index has its row before taking it out of this one",
+                  "the rows over stay as they stand and are reported", "keep them all",
+                  "word for word as `index_row` gives it", "add none", "where it is not already there"):
+        assert words in baseline, words
+    assert "add no row that is already there" in read("SKILL.md")
+    corrections = ref("corrections")
+    assert "keeps and reports a row whose card it cannot find" in corrections
+    assert "drops a row without a card" not in corrections
+
+
+def test_a_kept_legacy_dump_has_its_own_name():
+    assert "`.text.md` after it" not in ref("migrate-legacy")
+    baseline = ref("baseline-v1")
+    assert "`.dump.md` for a kept legacy dump" in baseline
+    assert "an original of this archive (\"Layout\") in a section without a card is unfinished" in baseline
+    assert ("Where it belongs to this archive (\"Layout\"), it is a filing that was interrupted where its original "
+            "belongs too and is in its section, which you finish") in baseline
+    changelog = ref("changelog")
+    assert "where it is this archive's by `baseline-v1` (\"Layout\"), either a filing that was interrupted" in changelog
+    assert "its original is this archive's too and in its section: finish that filing first" in changelog
+    assert "one that is another archive's is left alone and reported" in changelog
+    assert "is kept as that record's `.dump.md`" in ref("migrate-legacy")
+    assert "with the next free number" in baseline

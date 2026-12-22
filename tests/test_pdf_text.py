@@ -100,6 +100,86 @@ def test_the_image_share_does_not_depend_on_the_rotation(rotate):
     assert _states(c) == ["unreadable"] and c.look_at == [1] and c.text_copy.pages[0].body == "Stamped"
 
 
+def _unit_pdf(unit, stored="0"):
+    content = _text("Visible line", y=340) + _text("Second line", y=320)
+    pdf = raw_pdf([(400, 400, 0, content)], page=f"/UserUnit {unit}" if unit not in ("", "indirect") else "")
+    if unit != "indirect":
+        return pdf
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        number = doc.get_new_xref()
+        doc.update_object(number, stored)
+        doc.xref_set_key(doc.page_xref(0), "UserUnit", f"{number} 0 R")
+        return doc.tobytes()
+
+
+@pytest.mark.parametrize("unit", ["0", "0.0", "-1", "-0.5", "indirect"])
+def test_a_nonpositive_unit_reads_as_one(unit):
+    pdf = _unit_pdf(unit)
+    c = _convert(pdf)
+    assert _states(c) == ["text"] and c.look_at == []
+    assert c.text_copy.pages[0].body == _body(_unit_pdf("1")) == "Visible line\nSecond line"
+    assert c.text_copy.header["source_sha256"] == hashlib.sha256(pdf).hexdigest()
+
+
+def _pixels(pdf, part=None):
+    pix = pymupdf.Pixmap(render_page(pdf, 1, part=part)[0])
+    return pix.width, pix.height, pix.samples
+
+
+@pytest.mark.parametrize("unit", ["0", "-1", "indirect"])
+@pytest.mark.parametrize("part", [None, "top"])
+def test_a_nonpositive_unit_draws_as_one(unit, part):
+    assert _pixels(_unit_pdf(unit), part) == _pixels(_unit_pdf("1"), part)
+
+
+@pytest.mark.parametrize("unit, side", [("2.5", 1932), ("4", 1932), ("", 1112), ("(bad)", 1112)])
+def test_other_units_keep_their_text_and_size(unit, side):
+    pdf = _unit_pdf(unit)
+    assert _body(pdf) == "Visible line\nSecond line"
+    assert _pixels(pdf)[:2] == (side, side)
+
+
+def _unit_after_page(pdf):
+    """The page's /UserUnit before and after ``_page``; for a reference, with the object it points at."""
+    def stored(doc):
+        kind, value = found = doc.xref_get_key(doc.page_xref(0), "UserUnit")
+        number = int(value.split()[0]) if kind == "xref" else 0
+        return found + ((doc.xref_object(number, compressed=True),) if 0 < number < doc.xref_length() else ())
+
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        before = stored(doc)
+        pdf_text._page(doc, 0)
+        return before, stored(doc)
+
+
+def test_a_unit_stored_apart_that_is_no_number_is_left_alone():
+    pdf = _unit_pdf("indirect", "(bad)")
+    assert _body(pdf) == "Visible line\nSecond line"
+    assert _pixels(pdf)[:2] == (1112, 1112)
+    before, after = _unit_after_page(pdf)
+    assert after == before and before[0] == "xref" and before[2] == "(bad)"
+
+
+@pytest.mark.parametrize("target", ["999 0 R", "0 0 R"])
+def test_a_unit_that_points_at_no_object_is_left_alone(target):
+    with pymupdf.open(stream=_unit_pdf(""), filetype="pdf") as doc:
+        doc.xref_set_key(doc.page_xref(0), "UserUnit", target)
+        pdf = doc.tobytes()
+    assert _body(pdf) == "Visible line\nSecond line"
+    assert _pixels(pdf)[:2] == (1112, 1112)
+    assert _unit_after_page(pdf) == (("xref", target), ("xref", target))
+
+
+def test_a_unit_written_as_text_is_not_rewritten():
+    assert _unit_after_page(_unit_pdf("(0)")) == (("string", "0"), ("string", "0"))
+
+
+def test_a_page_without_text_is_not_searched_for_a_stencil(monkeypatch):
+    monkeypatch.setattr(pdf_text, "_stencil", lambda page: pytest.fail("looked for a stencil on a page with no text"))
+    c = _convert(raw_pdf([(400, 400, 0, "")]))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+
+
 @pytest.mark.parametrize("unit", [1, 4])
 @pytest.mark.parametrize("crop", [False, True])
 @pytest.mark.parametrize("rotate", [0, 90, 180, 270])
@@ -357,6 +437,7 @@ _REASONS = [
     "a mark or note was added to the page",
     "stored rotated: a table may read out of order",
     "the PDF library could not read it cleanly",
+    "text is used as a stencil: check which words show",
 ]
 
 
@@ -364,8 +445,78 @@ def _why(c):
     return {w["reason"]: w["pages"] for w in c.why}
 
 
-def test_the_reasons_are_eight_fixed_sentences_in_a_fixed_order():
+def test_the_reasons_are_nine_fixed_sentences_in_a_fixed_order():
     assert list(pdf_text.REASONS) == _REASONS
+
+
+def test_a_stencil_beside_visible_text_keeps_both_lines():
+    assert pdf_text._CLIPPED == pymupdf.mupdf.FZ_STEXT_CLIPPED
+    content = _text("Visible line", y=340) + _text("Clip only 9000", mode=7, y=300)
+    c = _convert(raw_pdf([(400, 400, 0, content)]))
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == "Visible line\n\nClip only 9000"
+    assert c.look_at == [1] and _why(c) == {_REASONS[8]: [1]}
+
+
+def test_a_picture_painted_through_a_word_is_worth_a_look():
+    line = _text("Visible line", y=340)
+    picture = fixtures.picture(10, 290, 90, 320)
+    pdf = raw_pdf([(400, 400, 0, line + _text("PAID", mode=7, y=300) + picture)])
+    c = _convert(pdf)
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == "Visible line\n\nPAID"
+    assert c.look_at == [1] and _why(c) == {_REASONS[8]: [1]}
+    painted = _pixels(pdf)
+    assert painted != _pixels(raw_pdf([(400, 400, 0, line)]))
+    assert painted != _pixels(raw_pdf([(400, 400, 0, line + picture)]))
+
+
+def test_a_stencil_and_a_later_full_page_picture_still_refuse_the_text():
+    content = _text("Visible line", y=340) + _text("PAID", mode=7) + _image(400, 400)
+    c = _convert(raw_pdf([(400, 400, 0, content)]))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+    assert _why(c) == {_REASONS[0]: [1], _REASONS[3]: [1]}
+
+
+@pytest.mark.parametrize("mode", [4, 5, 6])
+def test_a_word_painted_and_used_as_a_stencil_is_listed_and_kept_twice(mode):
+    c = _convert(raw_pdf([(400, 400, 0, _text("PAID", mode=mode))]))
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == "PAIDPAID"
+    assert c.look_at == [1] and _why(c) == {_REASONS[8]: [1]}
+
+
+@pytest.mark.parametrize("mode", [0, 1, 2])
+def test_a_word_only_painted_is_not_listed(mode):
+    c = _convert(raw_pdf([(400, 400, 0, _text("PAID", mode=mode))]))
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == "PAID" and c.look_at == []
+
+
+@pytest.mark.parametrize("extra", ["", _text("PAID", mode=7)], ids=["alone", "with-stencil"])
+def test_invisible_text_with_or_without_a_stencil_is_only_refused(extra):
+    c = _convert(raw_pdf([(400, 400, 0, _text("Hidden", mode=3, y=300) + extra)]))
+    assert _states(c) == ["unreadable"] and c.text_copy.pages[0].body == ""
+    assert _why(c) == {_REASONS[0]: [1]}
+
+
+def test_a_space_used_as_a_stencil_is_not_listed():
+    # Only the space is on the page; the X is beyond its right edge.
+    content = _text("Visible line", y=340) + "BT /F 12 Tf 7 Tr 40 300 Td ( ) Tj 500 0 Td (X) Tj ET"
+    c = _convert(raw_pdf([(400, 400, 0, content)]))
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == "Visible line" and c.look_at == []
+
+
+def test_a_half_transparent_watermark_is_not_listed():
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((40, 120), "DRAFT", fill_opacity=0.5)
+    c = _convert(fixtures._doc_bytes(doc))
+    assert _states(c) == ["text"] and c.text_copy.pages[0].body == "DRAFT" and c.look_at == []
+
+
+def test_a_spaced_heading_initials_and_list_letters_keep_their_spaces():
+    heading = "q BT /F 12 Tf 4 Tc 6 Tw 20 340 Td (SHARE PURCHASE AGREEMENT) Tj ET Q "
+    content = heading + _text("J R R Tolkien", y=320) + _text("a b c", y=300)
+    c = _convert(raw_pdf([(400, 400, 0, content)]))
+    assert _states(c) == ["text"] and c.look_at == []
+    assert c.text_copy.pages[0].body == "S H A R E  P U R C H A S E  A G R E E M E N T\nJ R R Tolkien\na b c"
 
 
 def test_each_page_is_listed_under_every_reason_that_applies_in_the_fixed_order():
