@@ -139,10 +139,19 @@ def test_other_units_keep_their_text_and_size(unit, side):
     assert _pixels(pdf)[:2] == (side, side)
 
 
+def _unit_after_page(pdf):
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        before = doc.xref_get_key(doc.page_xref(0), "UserUnit")
+        pdf_text._page(doc, 0)
+        return before, doc.xref_get_key(doc.page_xref(0), "UserUnit")
+
+
 def test_a_unit_stored_apart_that_is_no_number_is_left_alone():
     pdf = _unit_pdf("indirect", "(bad)")
     assert _body(pdf) == "Visible line\nSecond line"
     assert _pixels(pdf)[:2] == (1112, 1112)
+    before, after = _unit_after_page(pdf)
+    assert after == before and before[0] == "xref"
 
 
 @pytest.mark.parametrize("target", ["999 0 R", "0 0 R"])
@@ -152,13 +161,11 @@ def test_a_unit_that_points_at_no_object_is_left_alone(target):
         pdf = doc.tobytes()
     assert _body(pdf) == "Visible line\nSecond line"
     assert _pixels(pdf)[:2] == (1112, 1112)
+    assert _unit_after_page(pdf) == (("xref", target), ("xref", target))
 
 
 def test_a_unit_written_as_text_is_not_rewritten():
-    with pymupdf.open(stream=_unit_pdf("(0)"), filetype="pdf") as doc:
-        before = doc.xref_get_key(doc.page_xref(0), "UserUnit")
-        pdf_text._page(doc, 0)
-        assert doc.xref_get_key(doc.page_xref(0), "UserUnit") == before == ("string", "0")
+    assert _unit_after_page(_unit_pdf("(0)")) == (("string", "0"), ("string", "0"))
 
 
 def test_a_page_without_text_is_not_searched_for_a_stencil(monkeypatch):
