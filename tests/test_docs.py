@@ -373,12 +373,12 @@ def test_readme_names_every_tool_and_the_limits():
 
 # --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
 
-_TEXT_LINE = "Text of 2026-12-23 (plugin 0.3.2)"
+_TEXT_LINE = "Text of 2026-12-24 (plugin 0.4.0)"
 
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    assert _TEXT_LINE == "Text of 2026-12-23 (plugin 0.3.2)"   # the release in which the text last changed
+    assert _TEXT_LINE == "Text of 2026-12-24 (plugin 0.4.0)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
@@ -387,21 +387,34 @@ def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest
     assert ("- Text of 2026-12-22 (plugin 0.3.1). No change to a rule, a record or the format. The archive's copy of "
             "this text is the plugin's own file, uploaded and checked by its hash, never typed. A text copy may be "
             "read at its handed path where the platform allows it.") in lines
-    assert (f"- {_TEXT_LINE}. No change to the format. A record found under an archive's folder is that archive's "
+    assert ("- Text of 2026-12-23 (plugin 0.3.2). No change to the format. A record found under an archive's folder is that archive's "
             "only where its id has the archive's prefix; what lies there and belongs to another archive (another "
             "prefix, or under another archive's `GUIDE.md`) is reported, and is never an answer, a duplicate or a "
             "filing to finish. A rebuild keeps an index's `etag` from before it lists the cards and keeps a row whose "
             "card it cannot find; a filing adds no row the index already has. A kept legacy dump ends in `.dump.md`. "
             "`pdf_to_text` lists a page whose text is used as a stencil (reason 9). A page with a `/UserUnit` that "
             "is not positive is read as other pages are.") in lines
-    assert "the old text is kept as `baseline-v1_text-of-2026-12-22.md` or `baseline-v1_text-of-2026-12-19.md`" in upgrades
-    current = upgrades.split("## Upgrading an archive to the text of 2026-12-23")[1].split("## ")[0]
-    assert "From the text of 2026-12-22 or 2026-12-19." in current and "there is nothing to agree to" in current
-    assert "when you next file, correct or tidy" in current and "tell the operator in one line" in current
+    assert (f"- {_TEXT_LINE}. No change to the format. The archive holds no drafts (\"Drafts\"): a document is no "
+            "draft once it has taken effect or left its author's hands as final, and neither a missing signature nor "
+            "the file format is the test. A draft stays where it came from and the keeper says so in one line; the "
+            "operator's word keeps one, with status `draft`, and its signed version replaces it; a set kept whole in "
+            "`frozen/` keeps its drafts. No new file gets role `source`: the editable file behind a held PDF stays out. "
+            "Drafts and sources already filed stay until the operator decides. An agent on plugin 0.3.2 or earlier "
+            "reads every record as before, and as keeper still files a draft, with status `draft`.") in lines
+    current = upgrades.split("## Upgrading an archive to the text of 2026-12-24")[1].split("## ")[0]
+    assert ("the old text is kept as `baseline-v1_text-of-2026-12-23.md`, `baseline-v1_text-of-2026-12-22.md` "
+            "or `baseline-v1_text-of-2026-12-19.md`") in current
+    for words in ("From the text of 2026-12-23, 2026-12-22 or 2026-12-19.", "There is nothing to agree to",
+                  "when you next file, correct or tidy", "Go by the card, never by an index row",
+                  "drafts and sources held:", "in that message only", "another record of this archive, which stays",
+                  "a file of a set kept whole in `frozen/`, which stays whole",
+                  "what the operator leaves unanswered stays as it is", "Nothing here is raised again"):
+        assert words in current, words
     assert "Install the current text once, last" in current
     assert "## Upgrading an archive to the text of 2026-12-19" in changelog
     assert "the keeper and every reader must run plugin 0.3.0 or later before the first swap" in changelog
-    assert "## Upgrading an archive to the text of 2026-12-16" in changelog
+    undated = upgrades.split("## Upgrading an archive to the text of 2026-12-16")[1].split("## ")[0]
+    assert "a draft's filing is not finished" in undated
     # The upgrade, in the design's terms: the exception for reasons 4 to 8 and pages left out on purpose.
     for words in ("reasons 4 to 8 or in `small_images`", "a page left out on purpose", "`source_sha256`",
                   "is reported, not compared with another file", "`_archive/baseline-v1.md` is replaced last",
@@ -639,9 +652,9 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
             assert wrong not in text, (name, wrong)
 
 
-def test_the_baseline_is_byte_for_byte_the_text_released_in_0_3_2():
+def test_the_baseline_is_byte_for_byte_the_text_released_in_0_4_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "9d4670ff69b55ededd116f11a7bd3481e433efc62be8d576b8d952b6202b3caa"
+    assert hashlib.sha256(data).hexdigest() == "ebb64199f22973a23c492d23f454237954714ff8e0b585ec92ef0cabdaf55679"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -945,3 +958,34 @@ def test_a_kept_legacy_dump_has_its_own_name():
     assert "one that is another archive's is left alone and reported" in changelog
     assert "is kept as that record's `.dump.md`" in ref("migrate-legacy")
     assert "with the next free number" in baseline
+
+
+def test_the_archive_holds_no_drafts():
+    baseline = ref("baseline-v1")
+    drafts = next(line for line in baseline.splitlines() if line.startswith("**Drafts.**"))
+    for words in ("signed (by one party is enough)", "a request to file it is not that word",
+                  "never a swap or a stage", "takes no terms from that text", "No other rule files one",
+                  "a draft never replaces a signed record", "a proposed text sent for comments",
+                  "a set kept whole in `frozen/`"):
+        assert words in drafts, words
+    shared = next(line for line in baseline.splitlines() if line.startswith("**Shared documents.**"))
+    assert "that would file it on its own" in shared
+    assert "which a sister's card does not keep here" in shared
+    roles = next(line for line in baseline.splitlines() if line.startswith("| `files.role` |"))
+    assert "`source` (the editable file a PDF was made from: old cards only, never for new filings)" in roles
+    assert "accounts sent for signature" not in baseline
+    tidy = baseline.split("## Tidy-up")[1].split("## ")[0]
+    assert "draft" not in tidy and "`source`" not in tidy
+
+    skill = read("SKILL.md")
+    for words in ("unsigned alone makes no draft", "filed here too unless a draft",
+                  "unless it is a draft: report that one", "Changed terms, or signed over a held `draft`: `replaces`"):
+        assert words in skill, words
+    assert "drafts held as final" not in skill
+    assert "the signed version of a held `draft`" in ref("corrections")
+    assert "Holds names none" in ref("define-archive")
+    readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "already held as final" not in readme
+    migration = ref("migrate-legacy")
+    for words in ("already held as final", "the Word file the `source`", "the Word file as `source`"):
+        assert words not in migration, words

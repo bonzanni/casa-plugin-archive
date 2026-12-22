@@ -18,7 +18,7 @@ There are two ways.
 
 **For the resident:** ask the assistant, for example: *"Install the archive plugin from bonzanni/casa-plugin-archive for the assistant."* The configurator (the Casa agent that changes Casa's own settings, plugins included) installs the plugin and assigns it.
 
-**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.3.2`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist. Until bonzanni/ha-casa-app#1803 is fixed, this route fails at install; the resident's route works.
+**For a specialist:** the specialist's manifest lists the plugin in its `dependencies` as a `plugin/implementation`, with a `source` of type `github`. That entry names the repository (`bonzanni/casa-plugin-archive`), the ref (a release tag, for example `v0.4.0`) and the exact commit as `revision` (`git:` followed by the 40-character commit id), next to the usual `identifier` and `digest`. Casa then installs the plugin together with the specialist. Until bonzanni/ha-casa-app#1803 is fixed, this route fails at install; the resident's route works.
 
 Either way, the agent also needs the Drive plugin, as above.
 
@@ -34,7 +34,7 @@ Filing starts when you ask for it, in your own words. A file sent in chat with n
 4. **Writes the rest.** The text copy, the record card, the new row in the section's `INDEX.md` and one line in the month's log. The card is checked by the plugin before it is saved, and read once more against the page images before you are told.
 5. **Tells you, once, briefly.** For example: *"Filed: Share purchase agreement, Test Holding B.V. → 50-Contracts (2 pages). p.2 is faint: the date reads 30 June but could be 3 June."*
 
-The keeper leaves out credentials, drafts of papers already held as final and exact duplicates held here. It says what it left out. It asks only when it cannot tell and the answer matters, including whether an item belongs at all. A doubtful item stays at its source. For one item the question comes in the same reply. In bulk the keeper files what fits, then reports what was filed, what was left out and why, and what failed. It groups questions with a suggestion for each group so one reply settles them all.
+The keeper leaves out credentials, exact duplicates held here, drafts, and the Word file a held PDF was made from. A paper is no draft once it is signed, adopted, issued, sent or received as final, or filed with an authority, or where it is itself the standing record of something, such as a register. It says what it left out and why; your word keeps a draft, marked as one. It asks only when it cannot tell and the answer matters, including whether an item belongs at all. A doubtful item stays at its source. For one item the question comes in the same reply. In bulk the keeper files what fits, then reports what was filed, what was left out and why, and what failed. It groups questions with a suggestion for each group so one reply settles them all.
 
 A copy of the same agreement with all the signatures and more becomes the locked original under the same record id. The earlier copy stays with its own text. The keeper reads the signature pages of both copies from their images.
 
