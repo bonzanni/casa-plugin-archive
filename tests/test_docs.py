@@ -975,7 +975,7 @@ def test_the_archive_holds_no_drafts():
     assert "`source` (the editable file a PDF was made from: old cards only, never for new filings)" in roles
     assert "accounts sent for signature" not in baseline
     tidy = baseline.split("## Tidy-up")[1].split("## ")[0]
-    assert "draft" not in tidy and "`source`" not in tidy
+    assert "draft" not in tidy.lower() and "`source`" not in tidy
 
     skill = read("SKILL.md")
     for words in ("unsigned alone makes no draft", "filed here too unless a draft",
