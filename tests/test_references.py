@@ -56,6 +56,16 @@ def test_without_a_handoff_folder_only_plain_reading_works(tmp_path, monkeypatch
                             "Do not type the copy: tell the operator that it is still owed.")
 
 
+def test_a_file_that_cannot_be_published_is_refused_and_never_answered_with_the_text(handoff, monkeypatch):
+    def fails(*args, **kwargs):
+        raise casa_handoff.HandoffError("storage_failed", "could not publish baseline-v1.md: Permission denied")
+    monkeypatch.setattr(casa_handoff, "publish", fails)
+    with pytest.raises(ToolError) as e:
+        read_reference("baseline-v1", as_file=True)
+    assert str(e.value) == "Could not publish baseline-v1.md: Permission denied."
+    assert read_reference("baseline-v1") == references.read("baseline-v1")
+
+
 def test_corrections_is_available_by_name():
     assert "corrections" in references.NAMES
     assert read_reference("corrections").startswith("# Corrections and signed copies")
