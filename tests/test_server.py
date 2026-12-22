@@ -148,14 +148,23 @@ def test_index_row_tool_matches_the_library():
 
 # --- descriptions ---------------------------------------------------------------
 
-def test_the_pdf_to_text_description_lists_any_page_with_form_fields():
-    text = " ".join(inspect.getdoc(pdf_to_text).split())
-    assert "filled form fields" not in text and "form fields" in text
+def test_every_served_description_fits_what_the_client_shows():
+    # Live check 2026-12-22: the client cut pdf_to_text's description at 2,048 characters, so an agent
+    # never saw its second half. The source's indentation is not served either.
+    served = {t.name: t.description for t in asyncio.run(archive_server.mcp.list_tools())}
+    assert len(served) == 10
+    for name, description in served.items():
+        assert len(description) <= 2048, (name, len(description))
+        assert "\n    " not in description, name
+    assert served["pdf_to_text"] == inspect.getdoc(pdf_to_text)
 
 
-def test_the_pdf_to_text_description_names_added_marks_and_rotated_pages_and_says_the_list_is_a_hint():
+def test_the_pdf_to_text_description_says_what_to_do_with_its_lists():
     text = " ".join(inspect.getdoc(pdf_to_text).split())
-    for words in ("added to the page", "rotated", "A hint, not a complete list", "drawn into the page itself", "reads oddly"):
+    for words in ("It has no OCR and never changes the PDF", "Look at each page in look_at with page_image",
+                  "Each reason is a sentence that says what to check", "baseline-v1 explains each",
+                  "Both lists are hints, not complete lists", "drawn into the page itself",
+                  "The image is the authority, also on a page with text"):
         assert words in text, words
 
 
@@ -229,7 +238,7 @@ def test_pdf_to_text_says_why_each_page_is_worth_a_look_and_lists_small_images(h
 
 def test_the_pdf_to_text_description_explains_why_and_small_images():
     text = " ".join(inspect.getdoc(pdf_to_text).split())
-    for words in ("why", "small_images", "read it from the image", "go by the image", "a logo",
+    for words in ("why", "small_images", "not read yet: read it from the image", "a logo", "a clipping with words",
                   "text is used as a stencil: check which words show"):
         assert words in text, words
 

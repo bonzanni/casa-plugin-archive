@@ -619,18 +619,15 @@ def test_the_upgrade_agreement_covers_what_the_page_review_finds():
 
 
 def test_the_conversion_tool_explains_hidden_text_without_a_picture():
-    doc = " ".join(archive_server.pdf_to_text.__doc__.split())
-    assert "some of its text is hidden (drawn invisibly, with or without a picture on the page)" in doc
-    assert "at least half of it lies under a picture drawn after it" in doc
     assert "any hidden glyph, with or without a picture on the page" in ref("baseline-v1")
     assert "stored with a picture of the page" not in ref("baseline-v1") + ref("changelog")
 
 
 def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
-    # One fact, said in five places for five readers: hidden text (with or without a picture), or at
+    # One fact, said in four places for four readers: hidden text (with or without a picture), or at
     # least half of the text under a picture. No place says "most", and none ties it to a picture alone.
+    # The tool's description leaves it to `baseline-v1`: the client shows 2,048 characters of a description.
     places = {
-        "tool": " ".join(archive_server.pdf_to_text.__doc__.split()),
         "skill": read("SKILL.md"),
         "baseline": ref("baseline-v1"),
         "changelog": ref("changelog"),
@@ -894,7 +891,9 @@ def test_a_new_guide_parks_nothing_waiting_for_a_decision():
 
     define = ref("define-archive")
     assert "where the ones that do not belong go" not in define
-    for words in ("Propose no place", "In a template line that applies",
+    for words in ("stays where it came from and the keeper asks the operator: the proposal says that, in the template's words, and names no place where such a document waits",
+                  "it holds doubtful ones only where the operator asked for that in their own words", "does not offer the other rule back",
+                  "In a template line that applies",
                   "write theirs in place of what it contradicts in the templates, a whole sentence or the part of one, not beside it",
                   "the template's sentence stands alone"):
         assert words in define, words

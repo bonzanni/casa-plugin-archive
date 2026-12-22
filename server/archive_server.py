@@ -90,6 +90,8 @@ def _tool(fn):
         except Exception as exc:
             raise ToolError(str(exc) or type(exc).__name__) from exc
 
+    # Served without the source's indentation: the client cuts a description at 2,048 characters.
+    call.__doc__ = inspect.getdoc(fn)
     mcp.tool(structured_output=False)(call)
     _configure_arguments(mcp._tool_manager.get_tool(fn.__name__))
     return fn
@@ -262,70 +264,43 @@ def read_reference(name: str, as_file: StrictBool = False) -> str:
 @_tool
 def pdf_to_text(handoff_path: str, record_id: str, source_path: str) -> str:
     """Make a page-marked text copy of a PDF, and list the pages worth looking at.
-    Use it first when filing or reading a PDF: it gives you the document's text
-    page by page, so you can read it and later cite pages as [p.N].
+    Use it first when filing or reading a PDF: its pages are cited as [p.N].
+
+    It has no OCR and never changes the PDF. Look at each page in look_at with
+    page_image; where it is not read yet, or the image shows words the text
+    lacks or lacks words the text has, write the page as the image shows it
+    with set_page_text, state "scan".
+    Two pages stay "unreadable" instead: one whose image you cannot read, and
+    one the archive's GUIDE or the operator says is not to be copied.
 
     Arguments:
-    - handoff_path: the PDF's path in the handoff folder, as another tool returned
-      it (for example the path the Drive plugin's download returned).
-    - record_id: the id of the record the text copy belongs to. When the record
-      has no id yet, pass a placeholder and set the final one later with
-      set_page_text.
-    - source_path: where the original PDF sits in the archive (for example
-      "_inbox/scan.pdf"); it is written into the text copy's header, and the text
-      copy is named after its file name: "scan.pdf" gives "scan.text.md".
+    - handoff_path: the PDF's path in the handoff folder, as another tool
+      returned it.
+    - record_id: the record's id; a placeholder while it has none
+      (set_page_text sets the final one).
+    - source_path: where the original sits in the archive ("_inbox/scan.pdf");
+      it goes into the text copy's header and names it ("scan.text.md").
 
     Returns JSON:
-    - text_path: the handoff path of the new text copy (upload this file with the
-      Drive plugin; pass it to page_image and set_page_text).
-    - pages: how many pages the PDF has.
-    - sha256 and bytes: the PDF's SHA-256 hash and its size in bytes.
-    - text_status: "text-layer" (every page has text from the PDF itself), "scan"
-      (some page is marked as read from its image) or "partial" (some page is
-      marked unreadable: not read yet). This tool never marks a page "scan":
-      only set_page_text does, once you have read the page from its image.
-    - look_at: page numbers worth looking at with page_image: every page in why.
-    - why: why each of those pages is listed, as a list of {"reason", "pages"};
-      a page is under every reason that applies, and a reason with no page is
-      left out. The reasons, in this order:
-      "not read yet: read it from the image": the page is marked unreadable. It
-      has no text; or some of its text is hidden (drawn invisibly, with or
-      without a picture on the page) or at least half of it lies under a
-      picture drawn after it, either of which is how a scanner stores its own
-      reading, so none of the page's text is kept; or it is mostly a picture
-      with a few words of its own, which are kept and are not the whole page.
-      "an image is drawn over part of the text: go by the image": a signature,
-      a stamp or a pasted picture lies over part of the text, which may hold
-      words the page does not show.
-      "the text reads oddly": words run together, or characters stand for
-      glyphs the PDF does not name. The text is kept as it is.
-      "an image over part of the page may hold words the text lacks".
-      "form fields: a choice may show only on the page": not every choice
-      reaches the text.
-      "a mark or note was added to the page": a pen mark is not in the text.
-      "stored rotated: a table may read out of order".
-      "the PDF library could not read it cleanly".
-      "text is used as a stencil: check which words show": words that cut the
-      shape for what is painted next may not show themselves, or may come twice
-      in the text.
-    - small_images: pages not on look_at that carry a small image: a logo, a
-      signature, a stamp, a pasted clipping. Look at enough of them to know what
-      the images are: a letterhead on every page needs one look; a signature, a
-      stamp or a clipping needs its page looked at, and a clipping with words
-      makes the page one to write out.
+    - text_path: the text copy's handoff path (upload it with the Drive
+      plugin; pass it to page_image and set_page_text).
+    - pages, sha256, bytes: the PDF's page count, SHA-256 hash and size.
+    - text_status: "text-layer" (every page has text from the PDF itself),
+      "scan" (some page was read from its image; only set_page_text marks
+      that) or "partial" (some page is unreadable: not read yet).
+    - look_at: the pages to look at with page_image: every page in why.
+    - why: a list of {"reason", "pages"}. Each reason is a sentence that says
+      what to check, such as "not read yet: read it from the image" or "text
+      is used as a stencil: check which words show"; baseline-v1 explains
+      each.
+    - small_images: pages not on look_at that carry a small image (a logo, a
+      signature, a stamp, a clipping). A letterhead needs one look; the others
+      need their page looked at, and a clipping with words makes the page one
+      to write out.
 
-    Both lists are hints. A hint, not a complete list: a page on neither can
-    still show something its text lacks, such as a mark drawn into the page
-    itself, so also look at a page whose text reads oddly to you. The image is
-    the authority, also on a page with text.
-
-    It does not read pages for you: it has no OCR. Look at each page in look_at
-    with page_image; where it is not read yet, or the image shows words the text
-    lacks or lacks words the text has, write the page as the image shows it
-    with set_page_text, state "scan". Two pages stay "unreadable" instead: one
-    whose image you cannot read, and one the archive's GUIDE or the operator
-    says is not to be copied (set_page_text says what its text then is). It
-    never changes the PDF.
+    Both lists are hints, not complete lists: a page on neither can still
+    show something its text lacks, such as a mark drawn into the page itself.
+    The image is the authority, also on a page with text.
     """
     with _plainly():
         pdf = _take(handoff_path)
