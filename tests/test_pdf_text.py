@@ -140,10 +140,16 @@ def test_other_units_keep_their_text_and_size(unit, side):
 
 
 def _unit_after_page(pdf):
+    """The page's /UserUnit before and after ``_page``; for a reference, with the object it points at."""
+    def stored(doc):
+        kind, value = found = doc.xref_get_key(doc.page_xref(0), "UserUnit")
+        number = int(value.split()[0]) if kind == "xref" else 0
+        return found + ((doc.xref_object(number, compressed=True),) if 0 < number < doc.xref_length() else ())
+
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
-        before = doc.xref_get_key(doc.page_xref(0), "UserUnit")
+        before = stored(doc)
         pdf_text._page(doc, 0)
-        return before, doc.xref_get_key(doc.page_xref(0), "UserUnit")
+        return before, stored(doc)
 
 
 def test_a_unit_stored_apart_that_is_no_number_is_left_alone():
@@ -151,7 +157,7 @@ def test_a_unit_stored_apart_that_is_no_number_is_left_alone():
     assert _body(pdf) == "Visible line\nSecond line"
     assert _pixels(pdf)[:2] == (1112, 1112)
     before, after = _unit_after_page(pdf)
-    assert after == before and before[0] == "xref"
+    assert after == before and before[0] == "xref" and before[2] == "(bad)"
 
 
 @pytest.mark.parametrize("target", ["999 0 R", "0 0 R"])
