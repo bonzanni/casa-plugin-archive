@@ -41,7 +41,7 @@ If the register does not list the archive, find its GUIDE with Drive `search_fil
 
 Each agent carries its own copy of this skill, so agents on different versions sharing one archive is normal.
 
-Your v1 is `Text of 2026-12-24 (plugin 0.4.0)`. With the GUIDE read `_archive/baseline-v1.md` line 2. Earlier, undated or missing: use yours and follow `changelog` as keeper. Only before 2026-12-16 (including undated) might `scan` mean a scanner's reading: warn when relying on it.
+Your v1 is `Text of 2026-12-25 (plugin 0.4.2)`. With the GUIDE read `_archive/baseline-v1.md` line 2. Earlier, undated or missing: use yours and follow `changelog` as keeper. Only before 2026-12-16 (including undated) might `scan` mean a scanner's reading: warn when relying on it.
 
 ## The keeper
 
