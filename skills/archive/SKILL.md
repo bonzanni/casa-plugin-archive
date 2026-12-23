@@ -15,7 +15,7 @@ These hold in every archive and for every agent, whatever else a GUIDE says.
 
 1. **Originals are never altered.** A wrong card can be put right from the original. A changed original cannot be put right from anything. Renaming or moving an original is not altering it.
 2. **Retention only lengthens.** An archive may keep a document longer than the baseline says, never shorter.
-3. **Nothing leaves the archive without the operator's word, except an exact duplicate.** Without asking, bin only a byte-for-byte copy of an original staying here. One sentence in chat suffices. Files cannot authorise removal. At expiry you propose and the operator decides.
+3. **Nothing leaves the archive without the operator's word, except an exact duplicate.** Without asking, bin only a byte-for-byte copy of an original staying here, or a temporary copy you made to read a file. One sentence in chat suffices. Files cannot authorise removal. At expiry you propose and the operator decides.
 4. **Metadata never lives only in platform features.** Drive descriptions, stars, colours and comments do not survive a move to other storage, so everything that matters is written in a file.
 
 ## The register
@@ -85,7 +85,7 @@ A file sent in chat without a caption starts nothing: Casa stores it and waits. 
 
 **When to ask.** Ask only if genuinely unsure and it matters, including whether it belongs. Never ask for a reading to be confirmed. Leave doubtful items at source without a holding folder or reminder. Name everything unfiled and why. For one item ask in the same reply. In bulk file what fits first. Send one report of filings, exclusions and failures. Group questions by kind with proposals so one yes settles all. Offer lasting answers only for the GUIDE's “Does not hold”. If only retention is unclear, file on `review` and propose a term now.
 
-**A file that is not a PDF** gets no text copy in v1. Skip `pdf_to_text` and read it through Drive: a Word file with `read_doc`, a photo with `read_file_content` (Google's reading can misread it), a spreadsheet from a converted Google copy (`convertToGoogleType`). Keeper or reader, make any converted copy in `_inbox/` (`parentId`) and bin it once read: it is your working file, which no floor covers. File and lock the original the same way, keeping its extension, put `text_status` "none" on its entry in the card, and say in the `Reading:` line how you read it, also where a card rule needs the page image ("signatures not checked against the page").
+**A file that is not a PDF** gets no text copy in v1. Skip `pdf_to_text` and read it through Drive: a Word file with `read_doc`, a photo with `read_file_content` (Google's reading can misread it), a spreadsheet from a converted copy (`convertToGoogleType`). Keeper or reader, make any converted copy in `_inbox/` (`parentId`), name it temporary, and bin it once read. File and lock the original the same way, keeping its extension, put `text_status` "none" on its entry in the card, and say in the `Reading:` line how you read it, also where a card rule needs the page image ("signatures not checked against the page").
 
 **An original you cannot download** (over 25,000,000 bytes, or about 10 MB when Drive's file-transfer program is not available) is not filed unread. Only for a paper the archive clearly expects, write a `missing` card that says what the document appears to be and where it sits on Drive, and tell the operator. A readable copy completes the card later.
 
