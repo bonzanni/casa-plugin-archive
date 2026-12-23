@@ -251,6 +251,11 @@ def _blank(value) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
+def _not_a_pdf(fmt) -> bool:
+    """A ``format`` that is given and names another kind of file than a PDF."""
+    return isinstance(fmt, str) and bool(fmt.strip()) and fmt.strip().lower() != "application/pdf"
+
+
 def _missing(header: dict, field: str) -> bool:
     if field == "files":
         return not isinstance(header.get("files"), list)
@@ -284,7 +289,8 @@ def _entry_findings(n: int, entry) -> list[Finding]:
     A block of fields, each holding one value. A ``role`` from the vocabulary.
     A ``path`` that ends in the file's name. What its role asks for: a
     ``text`` entry its ``text_status``, an ``original`` or ``partly-signed`` entry its ``format``,
-    ``bytes`` and full ``sha256``. A value that is empty or only spaces is not
+    ``bytes`` and full ``sha256``, an ``original`` that is not a PDF its
+    ``text_status`` "none". A value that is empty or only spaces is not
     there; a value of the wrong shape is reported as that, and as nothing else.
     """
     where = f"files[{n}]"
@@ -303,6 +309,15 @@ def _entry_findings(n: int, entry) -> list[Finding]:
         out.append(_problem("missing_field:text_status",
                             f"{where}: a text file needs text_status, one of "
                             + ", ".join(sorted(vocab.TEXT_STATUSES))))
+    text_status = entry.get("text_status")
+    if role == "original" and _not_a_pdf(entry.get("format")):
+        # No page-marked copy can belong to it (``pdf_to_text`` reads PDFs only),
+        # and "none" on the entry is what tells a reader so.
+        needs = f'{where}: an original that is not a PDF has no page-marked text, so it needs text_status "none"'
+        if _blank(text_status):
+            out.append(_problem("missing_field:text_status", needs))
+        elif isinstance(text_status, str) and text_status in vocab.TEXT_STATUSES - {"none"}:
+            out.append(_problem("bad_value:text_status", f"{needs}, not {text_status!r}"))
     for key, allowed in (("role", vocab.ROLES), ("text_status", vocab.TEXT_STATUSES)):
         value = entry.get(key)
         if isinstance(value, str) and value.strip() and value not in allowed:

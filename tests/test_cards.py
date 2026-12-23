@@ -101,6 +101,64 @@ def test_text_file_needs_text_status():
     assert codes(card().replace('\n    text_status: "text-layer"', "")) == ["missing_field:text_status"]
     assert codes(card().replace('text_status: "text-layer"', 'text_status: " "')) == ["missing_field:text_status"]
 
+# #42: `check` asked for text_status on a text entry only, so a card whose original
+# is a Word or Excel file went in without the value a reader goes by.
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+NONE = '\n    text_status: "none"'
+
+
+def sheet(text_status=NONE, fmt=XLSX, role="original"):
+    """A card whose one file is a spreadsheet: ``text_status`` is the entry's last line, written as given."""
+    return card(files=(f'\n  - role: "{role}"'
+                       '\n    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.xlsx"'
+                       f'\n    format: "{fmt}"'
+                       '\n    bytes: "5261"'
+                       f'\n    sha256: "{SHA256}"' + text_status))
+
+
+@pytest.mark.parametrize("fmt", [XLSX, "image/jpeg", "application/msword", "pdf"])
+def test_an_original_that_is_not_a_pdf_says_it_has_no_page_marked_text(fmt):
+    assert check_card(sheet(fmt=fmt), NAME) == []
+    for not_there in ("", '\n    text_status: ""', '\n    text_status: "  "'):
+        found = check_card(sheet(not_there, fmt=fmt), NAME)
+        assert [f.code for f in found] == ["missing_field:text_status"], not_there
+        assert [f.level for f in found] == ["problem"]
+        assert "files[0]" in found[0].message and '"none"' in found[0].message and "not a PDF" in found[0].message
+
+
+@pytest.mark.parametrize("status", ["text-layer", "scan", "partial"])
+def test_an_original_that_is_not_a_pdf_cannot_say_it_has_page_marked_text(status):
+    found = check_card(sheet(f'\n    text_status: "{status}"'), NAME)
+    assert [f.code for f in found] == ["bad_value:text_status"] and [f.level for f in found] == ["problem"]
+    assert "files[0]" in found[0].message and '"none"' in found[0].message and status in found[0].message
+
+
+def test_a_wrong_text_status_on_such_an_original_is_one_finding():
+    assert codes(sheet('\n    text_status: "ocr"'), NAME) == ["bad_value:text_status"]            # not a word of the vocabulary
+    assert codes(sheet('\n    text_status:\n      - "none"'), NAME) == ["bad_shape:files"]       # a list: its shape, nothing else
+    assert codes(sheet('\n    text_status: "none"', fmt=" "), NAME) == ["no_original"]            # no format: that is the finding
+    assert codes(sheet("", fmt=" "), NAME) == ["no_original"]
+
+
+@pytest.mark.parametrize("fmt", ["application/pdf", "Application/PDF", " application/pdf "])
+def test_a_pdf_original_needs_no_text_status_of_its_own(fmt):
+    assert check_card(card().replace('format: "application/pdf"', f'format: "{fmt}"'), NAME) == []
+
+
+@pytest.mark.parametrize("role", sorted(vocab.ROLES - {"original", "text"}))
+def test_only_the_original_is_asked_for_it(role):
+    # Another file of the record that is not a PDF: the baseline asks nothing of it, and neither does check.
+    entry = (f'\n  - role: "{role}"'
+             '\n    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.annex.xlsx"'
+             f'\n    format: "{XLSX}"\n    bytes: "5261"\n    sha256: "{SHA256}"')
+    assert check_card(card(files=_files() + entry), NAME) == []
+
+
+def _files() -> str:
+    return card().split("files:")[1].split("\n```")[0]
+
+
 @pytest.mark.parametrize("field", ["type", "status", "access"])
 def test_bad_value(field):
     assert codes(card(**{field: "nonsense"})) == [f"bad_value:{field}"]

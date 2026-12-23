@@ -448,8 +448,9 @@ def check(text: str, file_name: str | None = None) -> str:
     and a path that ends in the file's name, vocabulary values are valid, the id
     is well formed and matches the file name, and the card's size without its
     History (a warning). A held record needs exactly one original. Each original
-    and partly-signed entry needs sha256, format and bytes. An unfinished change
-    in History gives a warning. For an index: the header row with its separator line,
+    and partly-signed entry needs sha256, format and bytes; an original that is
+    not a PDF, text_status "none". An unfinished change in History gives a
+    warning. For an index: the header row with its separator line,
     row and size limits, broken cells, duplicate ids, a stale record count (a
     warning), and lines Markdown shows otherwise than they are read (warnings):
     a table line indented with a tab or four spaces, a second separator line
@@ -471,8 +472,8 @@ def check(text: str, file_name: str | None = None) -> str:
     - warnings: a list of {"code", "message"}; worth a look, not an error.
     Both lists are empty when all is well.
 
-    It reports mechanical problems only: it never judges whether a title, date,
-    type or summary is right, and it never changes the text.
+    It never judges whether a title, date, type or summary is right, and it
+    never changes the text.
     """
     with _plainly():
         if file_name is None:
