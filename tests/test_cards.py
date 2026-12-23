@@ -135,7 +135,14 @@ def test_an_original_that_is_not_a_pdf_cannot_say_it_has_page_marked_text(status
 
 
 def test_a_wrong_text_status_on_such_an_original_is_one_finding():
-    assert codes(sheet('\n    text_status: "ocr"'), NAME) == ["bad_value:text_status"]            # not a word of the vocabulary
+    # Not a word of the vocabulary: still one finding, and it names the one value that is right here,
+    # not the vocabulary's four (three of which `check` would refuse next).
+    found = check_card(sheet('\n    text_status: "ocr"'), NAME)
+    assert [f.code for f in found] == ["bad_value:text_status"]
+    assert '"none"' in found[0].message and "'ocr'" in found[0].message and "not a PDF" in found[0].message
+    for other in ("scan", "partial", "text-layer", "expected one of"):
+        assert other not in found[0].message, other
+    assert codes(sheet('\n    text_status: " none "'), NAME) == ["bad_value:text_status"]         # the value, exactly
     assert codes(sheet('\n    text_status:\n      - "none"'), NAME) == ["bad_shape:files"]       # a list: its shape, nothing else
     assert codes(sheet('\n    text_status: "none"', fmt=" "), NAME) == ["no_original"]            # no format: that is the finding
     assert codes(sheet("", fmt=" "), NAME) == ["no_original"]

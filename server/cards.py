@@ -310,16 +310,20 @@ def _entry_findings(n: int, entry) -> list[Finding]:
                             f"{where}: a text file needs text_status, one of "
                             + ", ".join(sorted(vocab.TEXT_STATUSES))))
     text_status = entry.get("text_status")
-    if role == "original" and _not_a_pdf(entry.get("format")):
+    only_none = role == "original" and _not_a_pdf(entry.get("format"))
+    if only_none:
         # No page-marked copy can belong to it (``pdf_to_text`` reads PDFs only),
-        # and "none" on the entry is what tells a reader so.
+        # and "none" on the entry is what tells a reader so. Any other value is
+        # one finding, with this message: the vocabulary's other words are wrong here.
         needs = f'{where}: an original that is not a PDF has no page-marked text, so it needs text_status "none"'
         if _blank(text_status):
             out.append(_problem("missing_field:text_status", needs))
-        elif isinstance(text_status, str) and text_status in vocab.TEXT_STATUSES - {"none"}:
+        elif isinstance(text_status, str) and text_status != "none":
             out.append(_problem("bad_value:text_status", f"{needs}, not {text_status!r}"))
     for key, allowed in (("role", vocab.ROLES), ("text_status", vocab.TEXT_STATUSES)):
         value = entry.get(key)
+        if key == "text_status" and only_none:
+            continue
         if isinstance(value, str) and value.strip() and value not in allowed:
             out.append(_problem(f"bad_value:{key}",
                                 f"{where}.{key} is {value!r}; expected one of: " + ", ".join(sorted(allowed))))
