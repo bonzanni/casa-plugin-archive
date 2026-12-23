@@ -1,6 +1,6 @@
 # Corrections and signed copies
 
-You may move a record, rename files, put a card right and bin an exact duplicate without asking. When the operator tells you to make a change, make it and report it in one line: what follows from it (a GUIDE line that no longer fits, a term to settle) is a note in that line or a proposal, not a question back. A part in curly brackets stands for a value. Use the searches in `baseline-v1`, always within this archive, with every page of results. For a hash use Drive `get_file_checksums` or, where it is unavailable, `download_file`.
+You may move a record, rename files, put a card right and bin an exact duplicate without asking. When the operator tells you to make a change, make it and report it in one line: what follows from it (a GUIDE line that no longer fits, a term to settle) is a note in that line or a proposal, not a question back. A part in curly brackets stands for a value. Use the searches in `baseline-v1`, always within this archive, with every page of results. For a hash use Drive `get_file_checksums` or, where it is unavailable, `download_file`. Before the first change, check `_archive/baseline-v1.md` line 2 as the skill says: for an earlier text, follow `changelog` before you change anything.
 
 ## A change in several writes
 
@@ -48,7 +48,7 @@ An open removal needs no new instruction. After `done:`, never repeat it. A card
 
 Before the first swap the keeper and every reader must run plugin 0.3.0 or later. An older reader could take the arriving file for the outgoing one before the card changes.
 
-With no match on the hash, compare parties, terms and signature pages of both copies with `page_image` before giving out a new id. A changed agreement gets a new record and `replaces`. Ask if unclear. For the same agreement, swap only if every signature on the original is present and there are more. A different scan with the same signatures is neither a swap nor a stage. Ask in the same reply and usually propose leaving it out. If a new arrival has only a subset of the original's signatures, ask too.
+With no match on the hash, compare parties, terms and signature pages of both copies with `page_image` before giving out a new id. A changed agreement gets a new record and `replaces`, and so does the signed version of a held `draft`. Ask if unclear. For the same agreement, swap only if every signature on the original is present and there are more. A different scan with the same signatures is neither a swap nor a stage. Ask in the same reply and usually propose leaving it out. If a new arrival has only a subset of the original's signatures, ask too.
 
 1. Confirm with `archives` that you are still the keeper. Take the fuller copy into `_inbox/` as at filing. Read it. Use the last signature's date with the existing slug and id for the final `{base}`.
 2. Plan an `edit`. Include the inbox file's id and hash, the outgoing original's next unused stage name and its text, and every new name if the date changed.

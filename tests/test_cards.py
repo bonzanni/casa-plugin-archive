@@ -570,3 +570,41 @@ def test_only_history_counts_and_docs_can_escape_it():
     escaped = (text + start).replace("|", r"\|")
     assert codes(escaped) == ["change_unfinished"]
     assert check_card(escaped + event("trash", "done: removed").replace("|", r"\|")) == []
+
+
+@pytest.mark.parametrize("status, replaced_by", [
+    ("draft", None),
+    ("superseded", '\n  - "th-abc123"'),
+])
+def test_a_kept_draft_has_a_row_even_after_it_is_replaced(status, replaced_by):
+    files = ('\n  - role: "original"'
+             '\n    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.docx"'
+             '\n    format: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"'
+             '\n    bytes: "16244"'
+             f'\n    sha256: "{SHA256}"'
+             '\n    text_status: "none"')
+    text = card(status=status, replaced_by=replaced_by, files=files).split("## Summary")[0] + (
+        "## Summary\n\nA draft with blank signature blocks. It proposes a sale of all shares in Target B.V.\n\n"
+        "## History\n\n- 2026-12-14 | keeper | file | the operator asked to keep this draft\n")
+    assert check_card(text, NAME) == []
+    row = index_row(text)
+    assert f" | {status} | " in row and row.endswith("th-91be07.docx |")
+
+
+def test_an_old_card_with_a_source_file_has_a_row():
+    text = card().replace('files:\n', '''files:
+  - role: "source"
+    path: "50-Contracts/2026-06-30_share-purchase-agreement_th-91be07.docx"
+''')
+    assert check_card(text, NAME) == []
+    assert index_row(text).endswith("th-91be07.pdf |")
+
+
+def test_a_missing_card_that_mentions_an_unsigned_text_has_a_row():
+    text = missing_card().split("## Summary")[0] + (
+        "## Summary\n\nThe operator says the agreement was signed. An unsigned text was seen in the legacy "
+        "folder on 2026-12-14 and was not filed.\n\n"
+        "## History\n\n- 2026-12-14 | keeper | file | signed agreement missing\n")
+    assert check_card(text) == []
+    row = index_row(text)
+    assert " | missing | " in row and " | missing: " in row
