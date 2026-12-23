@@ -654,7 +654,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_4_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "ebb64199f22973a23c492d23f454237954714ff8e0b585ec92ef0cabdaf55679"
+    assert hashlib.sha256(data).hexdigest() == "e01f9de0303c5a735592c715103d9a618a820647ed3a4486529684a44b185c79"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -966,7 +966,9 @@ def test_the_archive_holds_no_drafts():
     for words in ("signed (by one party is enough)", "a request to file it is not that word",
                   "never a swap or a stage", "takes no terms from that text", "No other rule files one",
                   "a draft never replaces a signed record", "a proposed text sent for comments",
-                  "a set kept whole in `frozen/`"):
+                  "a set kept whole in `frozen/`", "a copy you made to read one is binned",
+                  "A draft that already has a card stays in the archive, whatever kept it",
+                  "no filing or tidy-up raises either again"):
         assert words in drafts, words
     shared = next(line for line in baseline.splitlines() if line.startswith("**Shared documents.**"))
     assert "that would file it on its own" in shared
@@ -982,6 +984,11 @@ def test_the_archive_holds_no_drafts():
                   "unless it is a draft: report that one", "Changed terms, or signed over a held `draft`: `replaces`"):
         assert words in skill, words
     assert "drafts held as final" not in skill
+    filing = skill.split("## Filing")[1].split("\n1. ")[0]
+    assert "Check `_archive/baseline-v1.md` line 2 first (above)." in filing
+    assert "check `_archive/baseline-v1.md` line 2 as the skill says" in ref("corrections").split("## ")[0]
+    upgrade = ref("changelog").split("## Upgrading an archive to the text of 2026-12-24")[1].split("## ")[0]
+    assert "since its signed version replaced it, `superseded`" in upgrade
     assert "the signed version of a held `draft`" in ref("corrections")
     assert "Holds names none" in ref("define-archive")
     readme = (_SKILL.parent.parent / "README.md").read_text(encoding="utf-8")

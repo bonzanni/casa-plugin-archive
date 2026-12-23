@@ -1,6 +1,6 @@
 # Corrections and signed copies
 
-You may move a record, rename files, put a card right and bin an exact duplicate without asking. When the operator tells you to make a change, make it and report it in one line: what follows from it (a GUIDE line that no longer fits, a term to settle) is a note in that line or a proposal, not a question back. A part in curly brackets stands for a value. Use the searches in `baseline-v1`, always within this archive, with every page of results. For a hash use Drive `get_file_checksums` or, where it is unavailable, `download_file`.
+You may move a record, rename files, put a card right and bin an exact duplicate without asking. When the operator tells you to make a change, make it and report it in one line: what follows from it (a GUIDE line that no longer fits, a term to settle) is a note in that line or a proposal, not a question back. A part in curly brackets stands for a value. Use the searches in `baseline-v1`, always within this archive, with every page of results. For a hash use Drive `get_file_checksums` or, where it is unavailable, `download_file`. Before the first change, check `_archive/baseline-v1.md` line 2 as the skill says: an archive on an earlier text is upgraded first (`changelog`).
 
 ## A change in several writes
 

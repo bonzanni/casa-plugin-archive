@@ -62,7 +62,7 @@ Where a card's entry says `text_status` "none", that file has no page-marked tex
 
 ## Filing
 
-Only the keeper files. Follow every step for each item. Read `baseline-v1` before you file: it has the card's fields, the names and the formats these steps rely on.
+Only the keeper files. Follow every step for each item. Read `baseline-v1` before you file: it has the card's fields, the names and the formats these steps rely on. Check `_archive/baseline-v1.md` line 2 first (above).
 
 A file sent in chat without a caption starts nothing: Casa stores it and waits. Filing starts when the operator asks, in any words: a caption on the file, or a message afterwards ("file the three I just sent"). You judge what was meant; there is no keyword. A file too large for chat (over 8 MB) the operator drops straight into the archive's `_inbox/` on Drive, where it stays pending your decision.
 
