@@ -1002,14 +1002,20 @@ def test_the_archive_holds_no_drafts():
 
 def test_a_copy_made_to_read_a_file_stays_in_the_archive():
     # #39: Drive's own reading of a Word or Excel file can be empty, and a converted copy made without
-    # a folder lands at the top of the Drive, outside the archive's sharing.
+    # a folder lands at the top of the Drive, outside the archive's sharing. The paragraph is held
+    # whole: a word put in front of a sentence can turn it round.
     skill = read("SKILL.md")
     filing = next(line for line in skill.splitlines() if line.startswith("**A file that is not a PDF**"))
-    for words in ("a Word file with `read_doc`",
-                  "a spreadsheet from a converted Google copy (`create_file`, `convertToGoogleType`)",
-                  "Make any converted copy in `_inbox/` (`parentId`), nowhere else, and bin it once read.",
-                  "File and lock the original the same way"):
-        assert words in filing, words
+    assert filing == (
+        '**A file that is not a PDF** gets no text copy in v1. Skip `pdf_to_text` and read it through Drive: '
+        'a Word file with `read_doc`, a photo with `read_file_content` (Google\'s reading can misread it), '
+        'a spreadsheet from a converted Google copy (`convertToGoogleType`). '
+        'Keeper or reader, make any converted copy in `_inbox/` (`parentId`) and bin it once read: '
+        'it is your working file, which no floor covers. '
+        'File and lock the original the same way, keeping its extension, put `text_status` "none" on its entry '
+        'in the card, and say in the `Reading:` line how you read it, also where a card rule needs the page '
+        'image ("signatures not checked against the page").')
     assert "as best you can" not in skill
     reading = next(line for line in skill.splitlines() if "`text_status` \"none\", that file has no" in line)
-    assert 'read it as "A file that is not a PDF" says' in reading
+    assert reading.startswith('Where a card\'s entry says `text_status` "none", that file has no page-marked text: '
+                              'read it as "A file that is not a PDF" says, cite it without a page, and say so. ')
