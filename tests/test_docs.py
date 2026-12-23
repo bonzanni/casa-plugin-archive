@@ -373,12 +373,12 @@ def test_readme_names_every_tool_and_the_limits():
 
 # --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
 
-_TEXT_LINE = "Text of 2026-12-25 (plugin 0.4.2)"
+_TEXT_LINE = "Text of 2026-12-26 (plugin 0.4.3)"
 
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    assert _TEXT_LINE == "Text of 2026-12-25 (plugin 0.4.2)"   # the release in which the text last changed
+    assert _TEXT_LINE == "Text of 2026-12-26 (plugin 0.4.3)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
@@ -654,7 +654,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_4_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "6a79ac656c056d0a0d75aa9db90bad6cf1b648925fa66a8e3a85c9895d062ddf"
+    assert hashlib.sha256(data).hexdigest() == "79eff26919f3dc982f39191e146d03ace43e5923b64d064197f948d5f1213874"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -1026,16 +1026,50 @@ def test_the_baseline_names_the_reading_copy_in_floor_three_and_an_archive_on_th
             'temporary copy you made to read a file, as the skill has since plugin 0.4.1 and "Drafts" since the '
             "text of 2026-12-24. A GUIDE that states the floors in the earlier words stays as it is.") in versions.splitlines()
     # The newest text's section comes first, and it is held whole: it decides what an archive is asked to do.
+    # One section serves every text since 2026-12-24 (0.4.3 took over the one written for 2026-12-25).
     sections = ["## " + part for part in upgrades.split("\n## ")[1:]]
-    assert sections[0].splitlines()[0] == "## Upgrading an archive to the text of 2026-12-25"
+    assert sections[0].splitlines()[0] == "## Upgrading an archive to the text of 2026-12-26"
     assert sections[1].splitlines()[0] == "## Upgrading an archive to the text of 2026-12-24"
+    assert "## Upgrading an archive to the text of 2026-12-25" not in upgrades
     assert sections[0].strip().splitlines()[1:] == [
         "",
-        "**From the text of 2026-12-24.** There is nothing to agree to and nothing to list. As keeper, when you next "
-        "file, correct or tidy in the archive (a question is answered first), install the current text as above; the "
-        "old text is kept as `baseline-v1_text-of-2026-12-24.md`. No card, index, original, text copy or GUIDE changes "
-        "with it. Say it in one clause of the message that reports that work, and ask nothing.",
+        "**From the text of 2026-12-25 or 2026-12-24.** There is nothing to agree to and nothing to list. As keeper, "
+        "when you next file, correct or tidy in the archive (a question is answered first), install the current text "
+        "as above; the old text is kept under its own date, as `baseline-v1_text-of-2026-12-25.md` or "
+        "`baseline-v1_text-of-2026-12-24.md`. No card, index, original, text copy or GUIDE changes with it, and no "
+        "card is looked for: one whose original is not a PDF and lacks `text_status` waits for tidy-up. Say it in "
+        "one clause of the message that reports that work, and ask nothing.",
         "",
         "**From an earlier text.** Follow the section below for the text of 2026-12-24. The text it installs is the "
         "current one, so that one installation is all: nothing of this section is owed after it.",
     ]
+
+
+def test_check_asks_an_original_that_is_not_a_pdf_for_text_status_none_and_the_texts_say_so():
+    # #42: the skill asked for the value at filing and `check` did not, so a card went in without it.
+    # The rule is in the table (the card's fields), in the paragraph that says what `check` looks at,
+    # in the tool's own description and in the text's line of the changelog.
+    baseline = ref("baseline-v1")
+    files_row = next(line for line in baseline.splitlines() if line.startswith("| `files` |"))
+    assert ("Each `original` and `partly-signed` entry needs `format`, `bytes` and the full 64-character `sha256`, "
+            "and an `original` whose `format` is not `application/pdf` needs `text_status` \"none\". A `text` entry "
+            "has `text_status`. Its page-marked copy belongs to the PDF") in files_row
+    looks_at = next(line for line in baseline.splitlines() if line.startswith("`check` looks at mechanical facts only"))
+    assert ("and `text_status` on a `text` entry and, as \"none\", on an `original` whose `format` is not "
+            "`application/pdf`; every field of the table has its shape") in looks_at
+    assert ('an original that is\n    not a PDF, text_status "none".') in archive_server.check.__doc__
+    assert ('put `text_status` "none" on its entry in the card') in read("SKILL.md")
+    versions = ref("changelog").split("## Installing the current text")[0].splitlines()
+    assert ("  - Text of 2026-12-26 (plugin 0.4.3). No change to the format or to what is filed. An `original` that is "
+            "not a PDF (a Word file, a spreadsheet, a photo) has `text_status` \"none\" on its entry, as the skill "
+            "already asks at filing: it is what tells a reader that the file has no page-marked text. `check` now "
+            "reports such an entry without it, or with another value, as a problem. A card filed without it reads as "
+            "before; tidy-up meets it as a card with a `check` problem, and the keeper adds the value as any "
+            "correction of a card.") in versions
+    # What the texts say is what the tool does.
+    files = ('\n  - role: "original"\n    path: "10-Corporate/2026-01-15_cap-table_th-91be07.xlsx"'
+             '\n    format: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'
+             f'\n    bytes: "20480"\n    sha256: "{SHA256}"')
+    name = "2026-01-15_cap-table_th-91be07.md"
+    assert [f.code for f in check_card(card(date="2026-01-15", files=files), name)] == ["missing_field:text_status"]
+    assert check_card(card(date="2026-01-15", files=files + '\n    text_status: "none"'), name) == []
