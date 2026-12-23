@@ -1,6 +1,6 @@
 # Baseline versions
 
-The baseline is the set of rules an archive follows. It has its own whole-number version, separate from this plugin's version. A whole-number version is for a change an older reader would misread. A plugin release can also revise the text of a version without changing its number: the format stays, what a keeper does before it writes changes, and the text's second line gives its date (`Text of 2026-12-24 (plugin 0.4.0)`; the first text of v1 has no such line). An archive says which version it follows on line 3 of its `GUIDE.md` (`Follows baseline: casa-archive v1`), and which text by the copy in `_archive/baseline-v1.md`. This plugin carries the full rules of every version listed here, so you can read and keep an older archive by its own rules.
+The baseline is the set of rules an archive follows. It has its own whole-number version, separate from this plugin's version. A whole-number version is for a change an older reader would misread. A plugin release can also revise the text of a version without changing its number: the format stays, what a keeper does before it writes changes, and the text's second line gives its date (`Text of 2026-12-25 (plugin 0.4.2)`; the first text of v1 has no such line). An archive says which version it follows on line 3 of its `GUIDE.md` (`Follows baseline: casa-archive v1`), and which text by the copy in `_archive/baseline-v1.md`. This plugin carries the full rules of every version listed here, so you can read and keep an older archive by its own rules.
 
 ## Versions
 
@@ -15,6 +15,7 @@ The baseline is the set of rules an archive follows. It has its own whole-number
   - Text of 2026-12-22 (plugin 0.3.1). No change to a rule, a record or the format. The archive's copy of this text is the plugin's own file, uploaded and checked by its hash, never typed. A text copy may be read at its handed path where the platform allows it.
   - Text of 2026-12-23 (plugin 0.3.2). No change to the format. A record found under an archive's folder is that archive's only where its id has the archive's prefix; what lies there and belongs to another archive (another prefix, or under another archive's `GUIDE.md`) is reported, and is never an answer, a duplicate or a filing to finish. A rebuild keeps an index's `etag` from before it lists the cards and keeps a row whose card it cannot find; a filing adds no row the index already has. A kept legacy dump ends in `.dump.md`. `pdf_to_text` lists a page whose text is used as a stencil (reason 9). A page with a `/UserUnit` that is not positive is read as other pages are.
   - Text of 2026-12-24 (plugin 0.4.0). No change to the format. The archive holds no drafts ("Drafts"): a document is no draft once it has taken effect or left its author's hands as final, and neither a missing signature nor the file format is the test. A draft stays where it came from and the keeper says so in one line; the operator's word keeps one, with status `draft`, and its signed version replaces it; a set kept whole in `frozen/` keeps its drafts. No new file gets role `source`: the editable file behind a held PDF stays out. Drafts and sources already filed stay until the operator decides. An agent on plugin 0.3.2 or earlier reads every record as before, and as keeper still files a draft, with status `draft`.
+  - Text of 2026-12-25 (plugin 0.4.2). No change to the format, to a record or to what is filed. The opening paragraph's sentence on what may go without asking names, beside the exact duplicate, a temporary copy you made to read a file, as the skill has since plugin 0.4.1 and "Drafts" since the text of 2026-12-24. A GUIDE that states the floors in the earlier words stays as it is.
 
 ## Installing the current text
 
@@ -27,6 +28,12 @@ The installation is done when `_archive/baseline-v1.md` is the plugin's file: it
 4. One `migrate` line in the month's log, unless the log already has it.
 
 No `baseline-v1.md` in `_archive/` (look twice: the folder's listing, and Drive `search_files` by its name in it): an earlier plugin's installation was cut short after it renamed the old copy, or the look left the file out. Do not create one on your own. Tell the operator what is there (the newest dated copy says which text the archive was on) and propose to create the copy from the plugin's file. On the operator's word, finish every upgrade owed from that text to the current one, each with its usual agreement (the dated copy shows only which text the archive was on, not that a later text's batch was done), and then create `baseline-v1.md` as `define-archive` shows. A missing copy is not an undated one: it says nothing about the scans.
+
+## Upgrading an archive to the text of 2026-12-25
+
+**From the text of 2026-12-24.** There is nothing to agree to and nothing to list. As keeper, when you next file, correct or tidy in the archive (a question is answered first), install the current text as above; the old text is kept as `baseline-v1_text-of-2026-12-24.md`. No card, index, original, text copy or GUIDE changes with it. Say it in one clause of the message that reports that work, and ask nothing.
+
+**From an earlier text.** Follow the section below for the text of 2026-12-24. The text it installs is the current one, so that one installation is all: nothing of this section is owed after it.
 
 ## Upgrading an archive to the text of 2026-12-24
 

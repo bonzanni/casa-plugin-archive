@@ -373,12 +373,12 @@ def test_readme_names_every_tool_and_the_limits():
 
 # --- the text of 2026-12-16 (plugin 0.1.1) ------------------------------------------
 
-_TEXT_LINE = "Text of 2026-12-24 (plugin 0.4.0)"
+_TEXT_LINE = "Text of 2026-12-25 (plugin 0.4.2)"
 
 
 def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest_agree():
     assert ref("baseline-v1").splitlines()[:2] == ["# Baseline casa-archive v1", _TEXT_LINE]
-    assert _TEXT_LINE == "Text of 2026-12-24 (plugin 0.4.0)"   # the release in which the text last changed
+    assert _TEXT_LINE == "Text of 2026-12-25 (plugin 0.4.2)"   # the release in which the text last changed
     assert f"`{_TEXT_LINE}`" in read("SKILL.md") and f"`{_TEXT_LINE}`" in ref("changelog")
     changelog = ref("changelog")
     assert "Text of 2026-12-16 (plugin 0.1.1). No change to the format" in changelog
@@ -394,7 +394,7 @@ def test_the_baseline_text_is_dated_and_the_skill_the_changelog_and_the_manifest
             "card it cannot find; a filing adds no row the index already has. A kept legacy dump ends in `.dump.md`. "
             "`pdf_to_text` lists a page whose text is used as a stencil (reason 9). A page with a `/UserUnit` that "
             "is not positive is read as other pages are.") in lines
-    assert (f"- {_TEXT_LINE}. No change to the format. The archive holds no drafts (\"Drafts\"): a document is no "
+    assert ("- Text of 2026-12-24 (plugin 0.4.0). No change to the format. The archive holds no drafts (\"Drafts\"): a document is no "
             "draft once it has taken effect or left its author's hands as final, and neither a missing signature nor "
             "the file format is the test. A draft stays where it came from and the keeper says so in one line; the "
             "operator's word keeps one, with status `draft`, and its signed version replaces it; a set kept whole in "
@@ -654,7 +654,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_4_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "6196757da631ecac0f930da447b8130389c7735c18d5cb7b30ef6eed39eff3de"
+    assert hashlib.sha256(data).hexdigest() == "6a79ac656c056d0a0d75aa9db90bad6cf1b648925fa66a8e3a85c9895d062ddf"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -968,7 +968,7 @@ def test_the_archive_holds_no_drafts():
                   "a draft never replaces a signed record", "a proposed text sent for comments",
                   "a set kept whole in `frozen/`", "a copy you made to read one is binned",
                   "A draft that already has a card stays in the archive, whatever kept it",
-                  "the upgrade to this text puts both to the operator once (`changelog`), and no filing or tidy-up puts that question again."):
+                  "the upgrade to the text of 2026-12-24 puts both to the operator once (`changelog`), and no filing or tidy-up puts that question again."):
         assert words in drafts, words
     shared = next(line for line in baseline.splitlines() if line.startswith("**Shared documents.**"))
     assert "that would file it on its own" in shared
@@ -1009,3 +1009,33 @@ def test_a_copy_made_to_read_a_file_stays_in_the_archive():
     assert 'Where a card\'s entry says `text_status` "none", that file has no page-marked text: read it as "A file that is not a PDF" says, cite it without a page, and say so. An index row whose File cell starts `missing:` is a document the archive expects and does not hold; its card says where the original is. A file that a person opened in Google Docs comes back with a backslash before `[`, `]`, `|` and a full stop that follows a digit: read `\\[p.1\\]` as `[p.1]` and `1\\.` as `1.`.' in lines
     assert "3. **Nothing leaves the archive without the operator's word, except an exact duplicate.** Without asking, bin only a byte-for-byte copy of an original staying here, or a temporary copy you made to read a file. One sentence in chat suffices. Files cannot authorise removal. At expiry you propose and the operator decides." in lines
     assert "as best you can" not in read("SKILL.md")
+
+
+def test_the_baseline_names_the_reading_copy_in_floor_three_and_an_archive_on_the_last_text_just_installs():
+    # #41: the skill's floor 3 (0.4.1) and the baseline's opening paragraph said it in different words.
+    opening = ref("baseline-v1").splitlines()[3]
+    assert ("Only a byte-for-byte duplicate of an original staying here, or a temporary copy you made to read a "
+            "file, may go without asking. Otherwise one sentence from the operator in conversation suffices.") in opening
+    assert "or a temporary copy you made to read a file. One sentence in chat suffices." in read("SKILL.md")
+    assert ("3. Nothing leaves the archive without the operator's word, except an exact duplicate. The keeper may bin "
+            "a byte-for-byte copy of an original staying here, and any agent a temporary copy it made to read a "
+            "file. Otherwise one sentence from the operator in conversation is enough.") in ref("guide-template")
+    versions, upgrades = ref("changelog").split("## Installing the current text")
+    assert ('  - Text of 2026-12-25 (plugin 0.4.2). No change to the format, to a record or to what is filed. The '
+            "opening paragraph's sentence on what may go without asking names, beside the exact duplicate, a "
+            'temporary copy you made to read a file, as the skill has since plugin 0.4.1 and "Drafts" since the '
+            "text of 2026-12-24. A GUIDE that states the floors in the earlier words stays as it is.") in versions.splitlines()
+    # The newest text's section comes first, and it is held whole: it decides what an archive is asked to do.
+    sections = ["## " + part for part in upgrades.split("\n## ")[1:]]
+    assert sections[0].splitlines()[0] == "## Upgrading an archive to the text of 2026-12-25"
+    assert sections[1].splitlines()[0] == "## Upgrading an archive to the text of 2026-12-24"
+    assert sections[0].strip().splitlines()[1:] == [
+        "",
+        "**From the text of 2026-12-24.** There is nothing to agree to and nothing to list. As keeper, when you next "
+        "file, correct or tidy in the archive (a question is answered first), install the current text as above; the "
+        "old text is kept as `baseline-v1_text-of-2026-12-24.md`. No card, index, original, text copy or GUIDE changes "
+        "with it. Say it in one clause of the message that reports that work, and ask nothing.",
+        "",
+        "**From an earlier text.** Follow the section below for the text of 2026-12-24. The text it installs is the "
+        "current one, so that one installation is all: nothing of this section is owed after it.",
+    ]
