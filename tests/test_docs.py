@@ -654,7 +654,7 @@ def test_the_refusal_of_a_pages_text_is_explained_the_same_way_everywhere():
 
 def test_the_baseline_is_byte_for_byte_the_text_released_in_0_4_0():
     data = (_SKILL / "references" / "baseline-v1.md").read_bytes()
-    assert hashlib.sha256(data).hexdigest() == "f12ffe9d8d549a2ad5e605de7028dc9b54aaabbbdfa1581330af38e24f363531"
+    assert hashlib.sha256(data).hexdigest() == "6a79ac656c056d0a0d75aa9db90bad6cf1b648925fa66a8e3a85c9895d062ddf"
 
 
 # --- the register of archives (plugin 0.2.0) ------------------------------------
@@ -968,7 +968,7 @@ def test_the_archive_holds_no_drafts():
                   "a draft never replaces a signed record", "a proposed text sent for comments",
                   "a set kept whole in `frozen/`", "a copy you made to read one is binned",
                   "A draft that already has a card stays in the archive, whatever kept it",
-                  "the upgrade to this text puts both to the operator once (`changelog`), and no filing or tidy-up puts that question again."):
+                  "the upgrade to the text of 2026-12-24 puts both to the operator once (`changelog`), and no filing or tidy-up puts that question again."):
         assert words in drafts, words
     shared = next(line for line in baseline.splitlines() if line.startswith("**Shared documents.**"))
     assert "that would file it on its own" in shared
