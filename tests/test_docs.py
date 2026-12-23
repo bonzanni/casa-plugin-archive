@@ -998,3 +998,18 @@ def test_the_archive_holds_no_drafts():
     migration = ref("migrate-legacy")
     for words in ("already held as final", "the Word file the `source`", "the Word file as `source`"):
         assert words not in migration, words
+
+
+def test_a_copy_made_to_read_a_file_stays_in_the_archive():
+    # #39: Drive's own reading of a Word or Excel file can be empty, and a converted copy made without
+    # a folder lands at the top of the Drive, outside the archive's sharing.
+    skill = read("SKILL.md")
+    filing = next(line for line in skill.splitlines() if line.startswith("**A file that is not a PDF**"))
+    for words in ("a Word file with `read_doc`",
+                  "a spreadsheet from a converted Google copy (`create_file`, `convertToGoogleType`)",
+                  "Make any converted copy in `_inbox/` (`parentId`), nowhere else, and bin it once read.",
+                  "File and lock the original the same way"):
+        assert words in filing, words
+    assert "as best you can" not in skill
+    reading = next(line for line in skill.splitlines() if "`text_status` \"none\", that file has no" in line)
+    assert 'read it as "A file that is not a PDF" says' in reading
